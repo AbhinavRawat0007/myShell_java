@@ -1,98 +1,86 @@
+import java.io.BufferedReader;
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStreamReader;
 import java.util.Scanner;
-import java.util.Set;
 
 public class Main {
-  public static void main(String[] args) throws Exception {
-    Set<String> builtins = Set.of("echo", "exit", "type");
-    Scanner scanner = new Scanner(System.in);
 
-    while (true) {
-      System.out.print("$ ");
-      String input = scanner.nextLine().trim();
-      if (input.isEmpty())
-        continue;
+    public static void main(String[] args) throws Exception {
+        // Uncomment this block to pass the first stage
+        while (true) {
+            System.out.print("$ ");
 
-      String[] parts = input.split(" ");
-      String command = parts[0];
-      String[] arguments = parts.length > 1
-          ? java.util.Arrays.copyOfRange(parts, 1, parts.length)
-          : new String[0];
+            Scanner scanner = new Scanner(System.in);
+            String input = scanner.nextLine();
 
-      // Handle builtins
-      if (command.equals("exit") || input.equals("exit 0")) {
-        break;
-      } else if (command.equals("echo")) {
-        System.out.println(String.join(" ", arguments));
-      } else if (command.equals("type")) {
-        handleType(arguments, builtins);
-      } else {
-        runExternalCommand(command, arguments);
-      }
+            var commandArgs = input.split("\\s", 2);
+            var command = Command.from(commandArgs[0]);
+
+            var path = System.getenv("PATH");
+
+            switch (command) {
+                case Exit -> {
+                    return;
+                }
+                case Type -> {
+                    var typeCommand = Command.from(commandArgs[1]);
+
+                    if (typeCommand != Command.NONE) {
+
+                        System.out.println(typeCommand.getValue() + " is a shell builtin");
+
+                        continue;
+                    }
+
+                    var paths = path.split(":");
+
+                    var flag = true;
+
+                    for (String s : paths) {
+                        File file = new File(s, commandArgs[1]);
+                        if (!flag) {
+                            break;
+                        }
+                        if (file.exists()) {
+                            System.out.println(commandArgs[1] + " is " + file.getAbsolutePath());
+                            flag = false;
+                        }
+                    }
+
+                    if (flag) {
+                        System.out.println(commandArgs[1] + ": not found");
+                    }
+                }
+                case Echo -> System.out.println(commandArgs[1]);
+                case PWD -> System.out.println(System.getProperty("user.dir"));
+                case NONE -> {
+                    var paths = path.split(":");
+                    var flag = true;
+
+                    for (String s : paths) {
+                        File file = new File(s, commandArgs[0]);
+                        if (!flag) {
+                            break;
+                        }
+                        if (file.exists()) {
+                            var processBuilder = new ProcessBuilder(input.split(" "));
+                            var process = processBuilder.start();
+
+                            BufferedReader reader = new BufferedReader(
+                                    new InputStreamReader(process.getInputStream()));
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                System.out.println(line);
+                            }
+                            flag = false;
+                        }
+                    }
+
+                    if (flag) {
+                        System.out.println(commandArgs[0] + ": not found");
+                    }
+                }
+            }
+        }
     }
-
-    scanner.close();
-  }
-
-  private static void handleType(String[] args, Set<String> builtins) {
-    if (args.length == 0)
-      return;
-    String cmd = args[0];
-
-    if (builtins.contains(cmd)) {
-      System.out.printf("%s is a shell builtin%n", cmd);
-      return;
-    }
-
-    String path = getPath(cmd);
-    if (path != null) {
-      System.out.printf("%s is %s%n", cmd, path);
-    } else {
-      System.out.printf("%s: not found%n", cmd);
-    }
-  }
-
-  private static void runExternalCommand(String command, String[] args)
-      throws IOException, InterruptedException {
-
-    String path = getPath(command);
-    if (path == null) {
-      System.out.printf("%s: command not found%n", command);
-      return;
-    }
-
-    // Build the command string for /bin/sh -c
-    StringBuilder cmdLine = new StringBuilder();
-    cmdLine.append(command);
-    for (String arg : args) {
-      cmdLine.append(" ").append(arg);
-    }
-
-    // Use /bin/sh -c to ensure argv[0] = command (not full path)
-    ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c", cmdLine.toString());
-    pb.directory(new File("."));
-    pb.redirectErrorStream(true);
-    pb.environment().put("PATH", System.getenv("PATH"));
-
-    Process process = pb.start();
-    process.getInputStream().transferTo(System.out);
-    process.waitFor();
-  }
-
-  private static String getPath(String command) {
-    String[] pathList = System.getenv("PATH").split(File.pathSeparator);
-
-    // Search left-to-right
-    for (String dir : pathList) {
-      Path fullPath = Path.of(dir, command);
-      if (Files.isRegularFile(fullPath) && Files.isExecutable(fullPath)) {
-        return fullPath.toString();
-      }
-    }
-
-    return null;
-  }
 }
