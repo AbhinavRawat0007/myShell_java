@@ -37,20 +37,24 @@ public class Main {
     String pathVar = System.getenv("PATH");
     String[] paths = pathVar.split(":");
 
+    // 1️⃣ Check for builtins
     for (String builtin : builtins) {
       if (Objects.equals(builtin, command)) {
         return command + " is a shell builtin";
       }
     }
 
-    // ✅ CodeCrafters expects PATH to be checked from right to left
-    for (int i = paths.length - 1; i >= 0; i--) {
-      File file = new File(paths[i], command);
-      if (file.exists()) {
+    // 2️⃣ Search PATH from left to right
+    for (String dir : paths) {
+      File file = new File(dir, command);
+      // Must exist and have execute permission
+      if (file.exists() && file.canExecute()) {
         return command + " is " + file.getAbsolutePath();
       }
     }
 
+    // 3️⃣ Not found
     return command + ": not found";
   }
+
 }
