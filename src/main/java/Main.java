@@ -1,60 +1,55 @@
+import java.io.File;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        while (true) {
+        Scanner scanner = new Scanner(System.in);
+
+        boolean b = true;
+        while (b) {
             System.out.print("$ ");
-            Scanner scanner = new Scanner(System.in);
             String input = scanner.nextLine();
-            String[] commands = input.split(" ");
-            switch (commands[0]) {
-                case "exit":
-                    System.exit(Integer.parseInt(commands[1]));
-                    break;
-                case "echo":
-                    echo(commands);
-                    break;
-                case "type":
-                    type(commands);
-                    break;
-                default:
-                    printCNF(commands[0]);
-                    break;
+
+            String[] words = input.split(" ");
+            String command = words[0];
+            String[] rest = Arrays.copyOfRange(words, 1, words.length);
+
+            String result = String.join(" ", rest);
+
+            if (Objects.equals(command, "exit")) {
+                b = false;
+            } else if (Objects.equals(command, "echo")) {
+                System.out.println(result);
+            } else if (command.equals("type")) {
+                System.out.println(type(result));
+            } else {
+                System.out.println(input + ": command not found");
             }
         }
+
+        scanner.close();
     }
 
-    static void echo(String[] input) {
-        boolean counter = false;
-        for (int i = 1; i < input.length; i++) {
-            if (counter) {
-                System.out.print(" ");
-            }
-            System.out.print(input[i]);
-            counter = true;
-        }
-        System.out.println();
-    }
+    public static String type(String command) {
+        String[] commands = { "exit", "echo", "type" };
+        String path_commands = System.getenv("PATH");
+        String[] path_command = path_commands.split(":");
 
-    static void type(String[] input) {
-        String[] validCommands = { "exit", "type", "echo" };
-        if (search(validCommands, input[1])) {
-            System.out.println(input[1] + " is a shell builtin");
-        } else {
-            System.out.println(input[1] + ": not found");
-        }
-    }
-
-    static boolean search(String[] input, String command) {
-        for (String s : input) {
-            if (s.equals(command)) {
-                return true;
+        boolean isTrue = false;
+        for (int i = 0; i < commands.length; i++) {
+            if (Objects.equals(commands[i], command)) {
+                return command + " is a shell builtin";
             }
         }
-        return false;
-    }
+        for (int i = 0; i < path_command.length; i++) {
+            File file = new File(path_command[i], command);
+            if (file.exists()) {
+                return command + " is " + file.getAbsolutePath();
+            }
+        }
 
-    static void printCNF(String input) {
-        System.out.println(input + ": command not found");
+        return command + ": not found";
     }
 }
