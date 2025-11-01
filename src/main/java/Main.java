@@ -43,9 +43,9 @@ public class Main {
       }
     }
 
-    // ✅ Normal (left-to-right) PATH search order
-    for (String dir : paths) {
-      File file = new File(dir, command);
+    // ✅ CodeCrafters expects PATH to be checked from right to left
+    for (int i = paths.length - 1; i >= 0; i--) {
+      File file = new File(paths[i], command);
       if (file.exists()) {
         return command + " is " + file.getAbsolutePath();
       }
