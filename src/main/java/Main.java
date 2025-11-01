@@ -45,7 +45,7 @@ public class Main {
                 char ch = (char) c;
 
                 if (ch == '\n') { // Enter key
-                    System.out.println(); // Move to the next line
+                    // System.out.println(); // <-- MODIFICATION 1: REMOVED (Commented out)
                     String input = lineBuffer.toString().trim();
                     if (input.isEmpty()) {
                         break; // Empty line, show new prompt
@@ -110,7 +110,8 @@ public class Main {
                     }
                 } else { // Regular character
                     lineBuffer.append(ch);
-                    System.out.print(ch); // Echo the character back
+                    // System.out.print(ch); // Echo the character back <-- MODIFICATION 2: REMOVED
+                    // (Commented out)
                 }
             } // end inner loop
         } // end outer loop
