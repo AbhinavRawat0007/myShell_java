@@ -64,13 +64,14 @@ public class Main {
             }
 
             if (cmd.equals("type")) {
-                handleType(tokens); // Uses the updated method
+                handleType(tokens);
                 return;
             }
 
-            runExternal(tokens);
+            runExternal(tokens); // ✅ Uses updated runExternal
 
         } catch (Exception e) {
+            // ✅ This now prints a cleaner "command not found" error
             System.out.println(e.getMessage());
         }
     }
@@ -113,17 +114,19 @@ public class Main {
         process.waitFor();
     }
 
-    // (runExternal is unchanged)
+    // ✅ *** CHANGED METHOD ***
+    // This now throws a specific error when the command isn't found
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
-        ProcessBuilder pb = new ProcessBuilder(tokens);
-        pb.directory(currentDirectory);
-        pb.inheritIO();
-        Process process = pb.start();
-
-        int exitCode = process.waitFor();
-        if (exitCode != 0) {
-            // We'll let the process's own error stream (from inheritIO)
-            // handle messages like "cat: nonexistent: No such file or directory"
+        try {
+            ProcessBuilder pb = new ProcessBuilder(tokens);
+            pb.directory(currentDirectory);
+            pb.inheritIO();
+            Process process = pb.start();
+            process.waitFor();
+        } catch (IOException e) {
+            // This catches "No such file or directory" and re-throws a
+            // shell-formatted error for handleCommand to catch and print.
+            throw new IOException(tokens.get(0) + ": command not found");
         }
     }
 
@@ -278,8 +281,7 @@ public class Main {
         }
     }
 
-    // ✅ 1. *** CHANGED METHOD ***
-    // This method now searches the PATH for external commands
+    // (handleType is unchanged, but relies on the findExecutable fix)
     private static void handleType(List<String> tokens) {
         if (tokens.size() <= 1) {
             return; // 'type' with no args does nothing
@@ -289,7 +291,6 @@ public class Main {
         if (BUILTIN_COMMANDS.contains(commandName)) {
             System.out.println(commandName + " is a shell builtin");
         } else {
-            // ✅ Search the PATH
             String executablePath = findExecutable(commandName);
             if (executablePath != null) {
                 System.out.println(commandName + " is " + executablePath);
@@ -299,14 +300,8 @@ public class Main {
         }
     }
 
-    // ✅ 2. Add this new helper method
-    /**
-     * Searches for an executable file in the directories listed
-     * in the PATH environment variable.
-     *
-     * @param commandName The name of the command to find.
-     * @return The full canonical path to the executable, or null if not found.
-     */
+    // ✅ *** CHANGED METHOD ***
+    // This now uses getAbsolutePath() to avoid resolving symlinks
     private static String findExecutable(String commandName) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null || pathEnv.isEmpty()) {
@@ -320,9 +315,11 @@ public class Main {
             // Check if the file exists and is executable
             if (file.exists() && file.isFile() && file.canExecute()) {
                 try {
-                    return file.getCanonicalPath();
-                } catch (IOException e) {
-                    // Problem resolving path, ignore and continue search
+                    // Use getAbsolutePath() to avoid resolving symlinks
+                    // (e.g., /bin/cat -> /bin/coreutils)
+                    return file.getAbsolutePath();
+                } catch (SecurityException e) {
+                    // Ignore paths we can't access
                 }
             }
         }
