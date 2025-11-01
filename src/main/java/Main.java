@@ -10,8 +10,7 @@ import java.util.*;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        ProcessBuilder processBuilder =
-                new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
+        ProcessBuilder processBuilder = new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
         processBuilder.directory(new File("").getCanonicalFile());
         Process rawMode = processBuilder.start();
         rawMode.waitFor();
@@ -40,6 +39,8 @@ public class Main {
                         } else if (str.equals("exi")) {
                             sb.append("t ");
                             System.out.print("t ");
+                        } else {
+                            System.out.print((char) 7);
                         }
                     } else if (ch == '\r' || ch == '\n') {
                         System.out.println();
@@ -191,7 +192,7 @@ public class Main {
         if (inputs[0].equals("echo")) {
             Deque<String> dq = new ArrayDeque<>();
             String dest = "";
-            for (int i = 0; i < input.length(); ) {
+            for (int i = 0; i < input.length();) {
                 if (input.charAt(i) == '\'') {
                     int j = i;
                     StringBuilder sb = new StringBuilder();
@@ -236,9 +237,10 @@ public class Main {
                 dest = dest.substring(1, dest.length() - 1);
             }
             StringBuilder outBuf = new StringBuilder();
-            for (var it = dq.iterator(); it.hasNext(); ) {
+            for (var it = dq.iterator(); it.hasNext();) {
                 outBuf.append(it.next());
-                if (it.hasNext()) outBuf.append(' ');
+                if (it.hasNext())
+                    outBuf.append(' ');
             }
             Path outPath = Path.of(dest);
             Path parent = outPath.getParent();
@@ -339,15 +341,16 @@ public class Main {
             }
         } else if (inputs[0].equals("cat")) {
             int gt = input.lastIndexOf('>');
-            if (gt == -1) return;
+            if (gt == -1)
+                return;
 
             // Handle optional "1>" (avoid confusing the option "-1")
             int j = gt - 1;
-            while (j >= 0 && Character.isWhitespace(input.charAt(j))) j--;
-            boolean oneRedir =
-                    (j >= 0
-                            && input.charAt(j) == '1'
-                            && !(j - 1 >= 0 && input.charAt(j - 1) == '-'));
+            while (j >= 0 && Character.isWhitespace(input.charAt(j)))
+                j--;
+            boolean oneRedir = (j >= 0
+                    && input.charAt(j) == '1'
+                    && !(j - 1 >= 0 && input.charAt(j - 1) == '-'));
 
             String lhs = input.substring(0, oneRedir ? j : gt).trim(); // "cat ...sources..."
             String rhs = input.substring(gt + 1).trim(); // dest (maybe quoted)
@@ -409,7 +412,8 @@ public class Main {
     static String firstToken(String s) {
         // returns first whitespace-separated token (quotes handled by unquote)
         int i = 0;
-        while (i < s.length() && !Character.isWhitespace(s.charAt(i))) i++;
+        while (i < s.length() && !Character.isWhitespace(s.charAt(i)))
+            i++;
         return s.substring(0, i);
     }
 
@@ -421,12 +425,15 @@ public class Main {
     }
 
     static String resolveOnPath(String name) {
-        if (name.contains(java.io.File.separator)) return new java.io.File(name).getPath();
+        if (name.contains(java.io.File.separator))
+            return new java.io.File(name).getPath();
         String path = System.getenv("PATH");
-        if (path == null) return null;
+        if (path == null)
+            return null;
         for (String dir : path.split(java.io.File.pathSeparator)) {
             java.io.File f = new java.io.File(dir, name);
-            if (f.isFile() && f.canExecute()) return f.getAbsolutePath();
+            if (f.isFile() && f.canExecute())
+                return f.getAbsolutePath();
         }
         return null;
     }
@@ -467,10 +474,9 @@ public class Main {
     static void content(String file) {
         Process p;
         try {
-            p =
-                    new ProcessBuilder("cat", file)
-                            .redirectErrorStream(true) // merge stderr into stdout
-                            .start();
+            p = new ProcessBuilder("cat", file)
+                    .redirectErrorStream(true) // merge stderr into stdout
+                    .start();
             p.getInputStream().transferTo(System.out);
         } catch (IOException e) {
             e.printStackTrace();
@@ -568,7 +574,8 @@ public class Main {
             }
             cur.append(c);
         }
-        if (cur.length() > 0) out.add(cur.toString());
+        if (cur.length() > 0)
+            out.add(cur.toString());
         return out;
     }
 
