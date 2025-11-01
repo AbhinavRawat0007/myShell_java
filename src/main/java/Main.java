@@ -99,21 +99,60 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Tokenizer that respects quotes properly
+    // ✅ Tokenizer that handles quotes and backslashes properly
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inSingle = false, inDouble = false;
 
-        for (char c : input.toCharArray()) {
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
             }
+
             if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
+
+            if (c == '\\') {
+                if (inSingle) {
+                    // Backslash is literal inside single quotes
+                    current.append('\\');
+                } else if (inDouble) {
+                    // Only certain escapes are special
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+                        switch (next) {
+                            case '\\':
+                            case '"':
+                            case '$':
+                            case '`':
+                                current.append(next);
+                                i++; // skip next char
+                                continue;
+                            default:
+                                // Keep backslash literally
+                                current.append('\\');
+                        }
+                    } else {
+                        current.append('\\');
+                    }
+                } else {
+                    // Outside quotes, just take next char literally if any
+                    if (i + 1 < input.length()) {
+                        current.append(input.charAt(++i));
+                        continue;
+                    } else {
+                        current.append('\\');
+                    }
+                }
+                continue;
+            }
+
             if (Character.isWhitespace(c) && !inSingle && !inDouble) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
@@ -142,7 +181,7 @@ public class Main {
 
         String message = sb.toString().trim();
 
-        // Strip matching quotes
+        // Strip matching quotes (for safety)
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
             message = message.substring(1, message.length() - 1);
