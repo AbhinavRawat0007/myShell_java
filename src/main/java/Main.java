@@ -26,8 +26,7 @@ public class Main {
         return System.getProperty("user.home");
     }
 
-    // ✅ *** CHANGED METHOD ***
-    // This method is now updated to use JLine instead of Scanner
+    // (main method is unchanged)
     public static void main(String[] args) throws Exception {
         // --- JLine Setup ---
         Terminal terminal = TerminalBuilder.builder().system(true).build();
@@ -78,7 +77,7 @@ public class Main {
                 return;
             }
 
-            List<String> tokens = tokenize(inputLine);
+            List<String> tokens = tokenize(inputLine); // Uses the updated method
             if (tokens.isEmpty())
                 return;
 
@@ -215,7 +214,8 @@ public class Main {
         System.out.println(message);
     }
 
-    // (tokenize is unchanged)
+    // ✅ *** CHANGED METHOD ***
+    // This method now handles backslashes inside double quotes differently
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -250,7 +250,12 @@ public class Main {
                                 i++;
                                 continue;
                             default:
-                                current.append('\\');
+                                // ✅ This is the fix for Stage #QJ0
+                                // This makes "exe with \'single quotes\'"
+                                // become "exe with 'single quotes'"
+                                current.append(next);
+                                i++;
+                                continue;
                         }
                     } else {
                         if (next == '\'' || next == '"' || next == ' ' || next == '\\') {
