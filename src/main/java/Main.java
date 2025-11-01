@@ -1,501 +1,193 @@
-import java.io.*;
-import java.nio.file.*;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
 import java.util.*;
+import java.util.Map.Entry;
+import java.util.regex.Pattern;
 
 public class Main {
+    private static final String CD = "cd";
+    private static final String CAT = "cat";
+    private static final String EXIT = "exit";
+    private static final String ECHO = "echo";
+    private static final String TYPE = "type";
+    private static final String PWD = "pwd";
+    private static final String HOME = "~";
+    private static final String SPACE = " ";
+    private static final Set<String> builtIns = new HashSet<>(List.of("echo", "exit", "type", "pwd", "cd", "history"));
 
-    enum ShellType {
-        TYPE,
-        ECHO,
-        EXIT,
-        PWD,
-        CD,
-        CAT,
-        HISTORY,
-        NONE
+    private static boolean checkBuiltIns(String type) {
+        return builtIns.contains(type);
     }
 
-    private static final Map<String, ShellType> builtins = Map.of(
-            "type", ShellType.TYPE,
-            "echo", ShellType.ECHO,
-            "exit", ShellType.EXIT,
-            "pwd", ShellType.PWD,
-            "cd", ShellType.CD,
-            "history", ShellType.HISTORY);
+    private static Entry<Boolean, String> doesFilePathExist(String fileName) {
+        String sysPath = System.getenv("PATH");
+        String[] paths = sysPath.split(Pattern.quote(File.pathSeparator));
 
-    private static final Map<String, ShellType> externals = Map.of("cat", ShellType.CAT);
+        Entry<Boolean, String> res = new AbstractMap.SimpleEntry<>(false, "");
 
-    private static final String PATH = System.getenv("PATH");
-    private static final String[] DIRECTORIES = PATH != null ? PATH.split(File.pathSeparator) : new String[0];
-    private static File currentDir = new File(System.getProperty("user.dir"));
-    private static final List<String> commandHistory = new ArrayList<>();
+        for (String path : paths) {
+            File file = new File(path, fileName);
+            if (file.exists() && file.canExecute()) {
+                res = new AbstractMap.SimpleEntry<>(true, fileName + " is " + file.getAbsolutePath());
+                return res;
+            }
+        }
+        return res;
+    }
+
+    private static boolean executeProgramIfPossible(String command, List<String> args) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(command);
+        cmd.addAll(args);
+
+        ProcessBuilder builder = new ProcessBuilder(cmd);
+        builder.directory(new File(System.getProperty("user.dir")));
+
+        try {
+            Process process = builder.start();
+            process.getInputStream().transferTo(System.out);
+            process.getErrorStream().transferTo(System.err);
+            process.waitFor();
+            return true;
+        } catch (IOException | InterruptedException e) {
+            return false;
+        }
+    }
+
+    private static boolean navigateToDirectory(String instruction) {
+        if (instruction.equals(HOME)) {
+            System.setProperty("user.dir", System.getenv("HOME"));
+            return true;
+        }
+
+        File inputPath = new File(instruction);
+
+        LinkedList<String> currentDirectory;
+
+        // Start with root if absolute, or current dir if relative
+        if (inputPath.isAbsolute()) {
+            currentDirectory = new LinkedList<>();
+        } else {
+            currentDirectory = new LinkedList<>(Arrays.asList(
+                    System.getProperty("user.dir").split(Pattern.quote(File.separator))));
+        }
+
+        LinkedList<String> paths = new LinkedList<>(Arrays.asList(
+                instruction.split(Pattern.quote(File.separator))));
+
+        for (String path : paths) {
+            if (path.isEmpty() || path.equals("."))
+                continue;
+            if (path.equals("..")) {
+                if (!currentDirectory.isEmpty()) {
+                    currentDirectory.removeLast();
+                }
+            } else {
+                currentDirectory.add(path);
+            }
+        }
+
+        String resolvedPath = File.separator + String.join(File.separator, currentDirectory);
+
+        File file = new File(resolvedPath);
+        if (!file.exists() || !file.isDirectory()) {
+            return false;
+        }
+
+        System.setProperty("user.dir", file.getAbsolutePath());
+        return true;
+    }
+
+    private static String handleEcho(List<String> quote) {
+        StringBuilder result = new StringBuilder();
+
+        quote.forEach(v -> {
+            if (!result.isEmpty())
+                result.append(" ");
+            result.append(v.trim());
+        });
+        return result.toString();
+    }
+
+    private static void handleCat(List<String> paths) {
+
+        String currDir = System.getProperty("user.dir");
+
+        for (String path : paths) {
+            String processed = path.trim(); // Trim whitespace
+            if (processed.isEmpty())
+                continue;
+
+            File file = new File(processed);
+            if (!file.exists()) {
+                file = new File(currDir, processed);
+            }
+
+            if (file.exists()) {
+                try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        System.out.print(line); // no line breaks
+                    }
+                } catch (IOException e) {
+                    System.err.println("Error reading file: " + e.getMessage());
+                }
+            } else {
+                System.err.println("File not found: " + file.getAbsolutePath());
+            }
+        }
+        System.out.println();
+    }
 
     public static void main(String[] args) throws Exception {
-        boolean exit = false;
+        // Uncomment this block to pass the first stage
         Scanner scanner = new Scanner(System.in);
 
-        while (!exit) {
+        while (true) {
             System.out.print("$ ");
-            String input = scanner.nextLine().trim();
-            if (input.isEmpty())
+
+            String input = scanner.nextLine();
+
+            InputTokenizer tokenizer = new InputTokenizer();
+            List<String> tokens = tokenizer.tokenize(input);
+
+            if (tokens.isEmpty())
                 continue;
 
-            // Add command to history
-            commandHistory.add(input);
+            String command = tokens.getFirst();
+            List<String> arguments = tokens.subList(1, tokens.size());
 
-            // Check for pipeline
-            if (input.contains(" | ")) {
-                executePipeline(input);
-                continue;
-            }
-
-            List<String> parts = parseInput(input);
-            if (parts.isEmpty())
-                continue;
-
-            String command = parts.get(0);
-            String[] arguments = parts.subList(1, parts.size()).toArray(new String[0]);
-
-            if (externals.containsKey(command)) {
-                switch (externals.getOrDefault(command, ShellType.NONE)) {
-                    case CAT -> cat(arguments);
-                    default -> nullCommand(parts);
+            switch (command) {
+                case EXIT -> System.exit(0);
+                case ECHO -> System.out.println(handleEcho(arguments));
+                case CAT -> handleCat(arguments);
+                case CD -> {
+                    String arg = arguments.isEmpty() ? "" : arguments.getFirst();
+                    if (!navigateToDirectory(arg)) {
+                        System.out.println("cd: " + arg + ": No such file or directory");
+                    }
                 }
-            } else {
-                switch (builtins.getOrDefault(command, ShellType.NONE)) {
-                    case EXIT -> exit = true;
-                    case ECHO -> echo(arguments);
-                    case TYPE -> type(arguments);
-                    case PWD -> pwd();
-                    case CD -> cd(arguments);
-                    case HISTORY -> history();
-                    default -> nullCommand(parts);
+                case PWD -> System.out.println(System.getProperty("user.dir"));
+                case TYPE -> {
+                    String arg = arguments.isEmpty() ? "" : arguments.getFirst();
+                    if (checkBuiltIns(arg))
+                        System.out.println(arg + " is a shell builtin");
+                    else {
+                        Map.Entry<Boolean, String> getPath = doesFilePathExist(arg);
+                        if (getPath.getKey()) {
+                            System.out.println(getPath.getValue());
+                        } else
+                            System.out.println(arg + ": not found");
+                    }
                 }
-            }
-        }
-        scanner.close();
-    }
-
-    private static void executePipeline(String input) throws IOException, InterruptedException {
-        // Split by pipe operator
-        String[] commands = input.split("\\s*\\|\\s*");
-
-        List<List<String>> parsedCommands = new ArrayList<>();
-        for (String cmd : commands) {
-            List<String> parsed = parseInput(cmd.trim());
-            if (!parsed.isEmpty()) {
-                parsedCommands.add(parsed);
-            }
-        }
-
-        if (parsedCommands.size() < 2) {
-            System.out.println("Pipeline requires at least 2 commands");
-            return;
-        }
-
-        // Build pipeline with mixed built-ins and external commands
-        executeMixedPipeline(parsedCommands);
-    }
-
-    private static void executeMixedPipeline(List<List<String>> commands)
-            throws IOException, InterruptedException {
-        PipedOutputStream[] pipeOuts = new PipedOutputStream[commands.size() - 1];
-        PipedInputStream[] pipeIns = new PipedInputStream[commands.size() - 1];
-
-        // Create pipes between commands
-        for (int i = 0; i < commands.size() - 1; i++) {
-            pipeOuts[i] = new PipedOutputStream();
-            pipeIns[i] = new PipedInputStream(pipeOuts[i], 65536);
-        }
-
-        List<Thread> threads = new ArrayList<>();
-        List<Process> processes = new ArrayList<>();
-
-        for (int i = 0; i < commands.size(); i++) {
-            List<String> cmd = commands.get(i);
-            String cmdName = cmd.get(0);
-            String[] args = cmd.subList(1, cmd.size()).toArray(new String[0]);
-
-            InputStream cmdInput;
-            OutputStream cmdOutput;
-
-            // Set input stream
-            if (i == 0) {
-                cmdInput = System.in;
-            } else {
-                cmdInput = pipeIns[i - 1];
-            }
-
-            // Set output stream
-            if (i == commands.size() - 1) {
-                cmdOutput = System.out;
-            } else {
-                cmdOutput = pipeOuts[i];
-            }
-
-            // Check if it's a built-in command
-            if (builtins.containsKey(cmdName)) {
-                final InputStream finalInput = cmdInput;
-                final OutputStream finalOutput = cmdOutput;
-                final int index = i;
-
-                Thread builtinThread = new Thread(
-                        () -> {
-                            try {
-                                executeBuiltinInPipeline(
-                                        cmdName, args, finalInput, finalOutput);
-                            } catch (IOException e) {
-                                e.printStackTrace();
-                            } finally {
-                                // Close output stream if it's a pipe (not stdout)
-                                if (index < commands.size() - 1) {
-                                    closeQuietly(finalOutput);
-                                }
-                            }
-                        });
-                builtinThread.start();
-                threads.add(builtinThread);
-            } else {
-                // External command
-                ProcessBuilder pb = new ProcessBuilder(cmd);
-                pb.directory(currentDir);
-
-                Process process = pb.start();
-                processes.add(process);
-
-                // Connect input
-                if (i > 0) {
-                    final InputStream in = cmdInput;
-                    final OutputStream out = process.getOutputStream();
-                    Thread inputThread = new Thread(
-                            () -> {
-                                pipeData(in, out, true);
-                            });
-                    inputThread.start();
-                    threads.add(inputThread);
-                } else {
-                    closeQuietly(process.getOutputStream());
-                }
-
-                // Connect output
-                if (i < commands.size() - 1) {
-                    final InputStream in = process.getInputStream();
-                    final OutputStream out = cmdOutput;
-                    Thread outputThread = new Thread(
-                            () -> {
-                                pipeData(in, out, true);
-                            });
-                    outputThread.start();
-                    threads.add(outputThread);
-                } else {
-                    Thread outputThread = new Thread(
-                            () -> {
-                                pipeData(process.getInputStream(), System.out, false);
-                            });
-                    outputThread.start();
-                    threads.add(outputThread);
-                }
-
-                // Always pipe stderr to System.err
-                Thread errorThread = new Thread(
-                        () -> {
-                            pipeData(process.getErrorStream(), System.err, false);
-                        });
-                errorThread.start();
-                threads.add(errorThread);
-            }
-        }
-
-        // Wait for all threads to complete
-        for (Thread t : threads) {
-            t.join();
-        }
-
-        // Wait for all processes to complete
-        for (Process p : processes) {
-            p.waitFor();
-        }
-    }
-
-    private static void executeBuiltinInPipeline(
-            String cmdName, String[] args, InputStream input, OutputStream output)
-            throws IOException {
-        PrintStream out = new PrintStream(output, true);
-        BufferedReader reader = new BufferedReader(new InputStreamReader(input));
-
-        switch (builtins.get(cmdName)) {
-            case ECHO -> {
-                if (args.length > 0) {
-                    out.println(String.join(" ", args));
-                } else {
-                    out.println();
-                }
-            }
-            case TYPE -> {
-                // Read and discard input from pipeline
-                while (reader.ready() && reader.readLine() != null) {
-                    // Consume input but don't use it
-                }
-
-                if (args.length >= 1) {
-                    String cmdToCheck = args[0];
-                    if (builtins.containsKey(cmdToCheck)) {
-                        out.println(cmdToCheck + " is a shell builtin");
-                    } else {
-                        boolean found = false;
-                        for (String dir : DIRECTORIES) {
-                            File file = new File(dir, cmdToCheck);
-                            if (file.exists() && file.canExecute()) {
-                                out.println(cmdToCheck + " is " + file.getAbsolutePath());
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) {
-                            out.println(cmdToCheck + ": not found");
-                        }
+                default -> {
+                    if (!executeProgramIfPossible(command, arguments)) {
+                        System.out.println(input + ": command not found");
                     }
                 }
             }
-            case PWD -> {
-                out.println(currentDir.getAbsolutePath());
-            }
-            case HISTORY -> {
-                for (int i = 0; i < commandHistory.size(); i++) {
-                    out.printf("%5d  %s%n", i + 1, commandHistory.get(i));
-                }
-            }
-            case CAT -> {
-                // If no args, read from stdin
-                if (args.length == 0) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        out.println(line);
-                    }
-                } else {
-                    for (String file : args) {
-                        try {
-                            Path filePath = Paths.get(file);
-                            String content = Files.readString(filePath);
-                            out.print(content);
-                        } catch (IOException e) {
-                            System.err.println("cat: " + file + ": No such file or directory");
-                        }
-                    }
-                }
-            }
-            default -> {
-                // Other built-ins that don't make sense in pipelines
-            }
-        }
-
-        out.flush();
-    }
-
-    private static void pipeData(InputStream in, OutputStream out, boolean closeOut) {
-        byte[] buffer = new byte[8192];
-        try {
-            int n;
-            while ((n = in.read(buffer)) != -1) {
-                out.write(buffer, 0, n);
-                out.flush();
-            }
-        } catch (IOException e) {
-            // Stream closed or error
-        } finally {
-            closeQuietly(in);
-            if (closeOut) {
-                closeQuietly(out);
-            }
-        }
-    }
-
-    private static void closeQuietly(Closeable c) {
-        try {
-            if (c != null) {
-                c.close();
-            }
-        } catch (IOException ignored) {
-        }
-    }
-
-    private static List<String> parseInput(String input) {
-        List<String> result = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean escape = false;
-
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-
-            if (escape) {
-                if (inSingle) {
-                    current.append('\\').append(c);
-                } else if (inDouble) {
-                    switch (c) {
-                        case '$', '`', '"', '\\', '\n' -> current.append(c);
-                        default -> current.append('\\').append(c);
-                    }
-                } else {
-                    current.append(c);
-                }
-                escape = false;
-                continue;
-            }
-
-            if (c == '\\') {
-                escape = true;
-                continue;
-            }
-
-            if (c == '\'' && !inDouble) {
-                inSingle = !inSingle;
-                continue;
-            }
-
-            if (c == '"' && !inSingle) {
-                inDouble = !inDouble;
-                continue;
-            }
-
-            if (Character.isWhitespace(c) && !inSingle && !inDouble) {
-                if (current.length() > 0) {
-                    result.add(current.toString());
-                    current.setLength(0);
-                }
-                continue;
-            }
-
-            current.append(c);
-        }
-
-        if (escape) {
-            current.append('\\');
-        }
-
-        if (current.length() > 0) {
-            result.add(current.toString());
-        }
-
-        return result;
-    }
-
-    private static String typeText(String command) {
-        return command + " is a shell builtin";
-    }
-
-    private static String notFoundText(String command) {
-        return command + ": not found";
-    }
-
-    private static String commandNotFoundText(String command) {
-        return command + ": command not found";
-    }
-
-    private static void type(String[] command) {
-        if (command.length >= 1) {
-            String cmdToCheck = command[0];
-            if (builtins.containsKey(cmdToCheck)) {
-                System.out.println(typeText(cmdToCheck));
-            } else {
-                boolean found = false;
-                for (String dir : DIRECTORIES) {
-                    File file = new File(dir, cmdToCheck);
-                    if (file.exists() && file.canExecute()) {
-                        System.out.println(cmdToCheck + " is " + file.getAbsolutePath());
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    System.out.println(notFoundText(cmdToCheck));
-                }
-            }
-        } else {
-            System.out.println("type: missing argument");
-        }
-    }
-
-    private static void nullCommand(List<String> parts) throws IOException {
-        String command = parts.get(0);
-        for (String dir : DIRECTORIES) {
-            File file = new File(dir, command);
-            if (file.exists() && file.canExecute()) {
-                ProcessBuilder pb = new ProcessBuilder(parts);
-                pb.directory(currentDir);
-                pb.inheritIO();
-                try {
-                    Process program = pb.start();
-                    program.waitFor();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                return;
-            }
-        }
-        System.out.println(commandNotFoundText(command));
-    }
-
-    private static void pwd() {
-        System.out.println(currentDir.getAbsolutePath());
-    }
-
-    private static void cd(String[] command) {
-        if (command.length >= 1) {
-            String target = command[0];
-            File targetDir;
-
-            if (target.equals("~")) {
-                String home = System.getenv("HOME");
-                targetDir = (home != null) ? new File(home) : new File(System.getProperty("user.home"));
-            } else if (new File(target).isAbsolute()) {
-                targetDir = new File(target);
-            } else {
-                targetDir = new File(currentDir, target);
-            }
-
-            try {
-                Path normalizedPath = targetDir.toPath().toRealPath();
-                targetDir = normalizedPath.toFile();
-            } catch (IOException e) {
-                // If we can't normalize (path doesn't exist), use the original
-            }
-
-            if (targetDir.exists() && targetDir.isDirectory()) {
-                currentDir = targetDir;
-                System.setProperty("user.dir", currentDir.getAbsolutePath());
-            } else {
-                System.out.println("cd: " + target + ": No such file or directory");
-            }
-        } else {
-            System.out.println("cd: missing argument");
-        }
-    }
-
-    private static void echo(String[] output) {
-        if (output.length > 0) {
-            System.out.println(String.join(" ", output));
-        } else {
-            System.out.println();
-        }
-    }
-
-    private static void cat(String[] files) {
-        for (String file : files) {
-            try {
-                Path filePath = Paths.get(file);
-                String content = Files.readString(filePath);
-                System.out.print(content);
-            } catch (IOException e) {
-                System.out.println("cat: " + file + ": No such file or directory");
-            }
-        }
-    }
-
-    private static void history() {
-        for (int i = 0; i < commandHistory.size(); i++) {
-            System.out.printf("%5d  %s%n", i + 1, commandHistory.get(i));
         }
     }
 }
