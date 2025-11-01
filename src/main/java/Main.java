@@ -103,18 +103,40 @@ public class Main {
         System.out.println(message);
     }
 
-    // Tokenizer that respects single and double quotes
+    // ✅ Tokenizer that respects single/double quotes and handles backslashes inside
+    // double quotes
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inSingle = false, inDouble = false;
+        boolean escapeNext = false;
 
-        for (char c : input.toCharArray()) {
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (escapeNext) {
+                current.append(c);
+                escapeNext = false;
+                continue;
+            }
+
+            if (c == '\\') {
+                // Only treat backslash as escape inside double quotes
+                if (inDouble) {
+                    escapeNext = true;
+                    continue;
+                }
+            }
+
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
+                continue;
             } else if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
-            } else if (Character.isWhitespace(c) && !inSingle && !inDouble) {
+                continue;
+            }
+
+            if (Character.isWhitespace(c) && !inSingle && !inDouble) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
@@ -123,6 +145,7 @@ public class Main {
                 current.append(c);
             }
         }
+
         if (current.length() > 0)
             tokens.add(current.toString());
         return tokens;
@@ -146,6 +169,11 @@ public class Main {
                 (message.startsWith("\"") && message.endsWith("\""))) {
             message = message.substring(1, message.length() - 1);
         }
+
+        // ✅ Fix backslash escaping inside double quotes for echo
+        message = message.replaceAll("\\\\\\\\", "\\\\"); // \\ → \
+        message = message.replaceAll("\\\\\"", "\""); // \" → "
+        message = message.replaceAll("\\\\'", "'"); // \' → '
 
         // remove stray '1' at end if caused by redirection tokens
         if (message.endsWith(" 1") || message.endsWith("1"))
