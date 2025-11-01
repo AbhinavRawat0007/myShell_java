@@ -33,19 +33,19 @@ public class Main {
   }
 
   public static String type(String command) {
-    String[] commands = { "exit", "echo", "type" };
-    String path_commands = System.getenv("PATH");
-    String[] path_command = path_commands.split(":");
+    String[] builtins = { "exit", "echo", "type" };
+    String pathVar = System.getenv("PATH");
+    String[] paths = pathVar.split(":");
 
-    for (String builtin : commands) {
+    for (String builtin : builtins) {
       if (Objects.equals(builtin, command)) {
         return command + " is a shell builtin";
       }
     }
 
-    // ✅ Reversed loop to match CodeCrafters' expected PATH order
-    for (int i = path_command.length - 1; i >= 0; i--) {
-      File file = new File(path_command[i], command);
+    // ✅ Normal (left-to-right) PATH search order
+    for (String dir : paths) {
+      File file = new File(dir, command);
       if (file.exists()) {
         return command + " is " + file.getAbsolutePath();
       }
