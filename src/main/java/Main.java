@@ -215,7 +215,8 @@ public class Main {
     }
 
     // ✅ *** CHANGED METHOD ***
-    // This method now handles backslashes inside double quotes differently
+    // This method now correctly handles backslashes inside double quotes for stage
+    // #QJ0
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -250,9 +251,9 @@ public class Main {
                                 i++;
                                 continue;
                             default:
-                                // ✅ This is the fix for Stage #QJ0
-                                // This makes "exe with \'single quotes\'"
-                                // become "exe with 'single quotes'"
+                                // ✅ This is the fix.
+                                // It drops the backslash and appends the
+                                // character that followed it (like ' or n).
                                 current.append(next);
                                 i++;
                                 continue;
