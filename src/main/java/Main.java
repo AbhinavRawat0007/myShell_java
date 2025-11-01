@@ -45,7 +45,7 @@ public class Main {
                 char ch = (char) c;
 
                 if (ch == '\n') { // Enter key
-                    // System.out.println(); // <-- MODIFICATION 1: REMOVED (Commented out)
+                    // System.out.println(); // <-- Kept commented out for non-interactive tests
                     String input = lineBuffer.toString().trim();
                     if (input.isEmpty()) {
                         break; // Empty line, show new prompt
@@ -88,11 +88,9 @@ public class Main {
                     break; // Command processed, break to show new prompt
 
                 } else if (ch == '\t') { // Tab key
-                    // --- NEW AUTO-COMPLETION LOGIC ---
+                    // --- AUTO-COMPLETION LOGIC ---
                     String currentInput = lineBuffer.toString();
-
-                    // Simple case: autocomplete the first command.
-                    // A real shell would parse tokens.
+                    
                     String completed = handleAutoComplete(currentInput);
 
                     // Redraw the line: \r (carriage return) + prompt + completed line
@@ -110,8 +108,7 @@ public class Main {
                     }
                 } else { // Regular character
                     lineBuffer.append(ch);
-                    // System.out.print(ch); // Echo the character back <-- MODIFICATION 2: REMOVED
-                    // (Commented out)
+                    // System.out.print(ch); // <-- Kept commented out for non-interactive tests
                 }
             } // end inner loop
         } // end outer loop
@@ -119,12 +116,17 @@ public class Main {
 
     /**
      * Handles tab-completion logic.
-     * * @param currentInput The text currently typed by the user.
-     * 
+     * @param currentInput The text currently typed by the user.
      * @return The auto-completed string (based on LCP).
      */
     private static String handleAutoComplete(String currentInput) {
         if (currentInput.isEmpty()) {
+            return currentInput;
+        }
+
+        // We only autocomplete the *first word* for this challenge.
+        // A real shell would parse tokens.
+        if (currentInput.contains(" ")) {
             return currentInput;
         }
 
@@ -150,11 +152,15 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // Find files that start with the input and are executable
-            File[] files = d.listFiles((f, name) -> name.startsWith(currentInput) && f.canExecute());
+            // Find files that start with the input
+            File[] files = d.listFiles((f, name) -> name.startsWith(currentInput));
+            
             if (files != null) {
                 for (File file : files) {
-                    matches.add(file.getName());
+                    // Only add if it's executable
+                    if (file.canExecute()) {
+                        matches.add(file.getName());
+                    }
                 }
             }
         }
@@ -166,14 +172,13 @@ public class Main {
         // 4. Find Longest Common Prefix (LCP)
         String lcp = findLCP(matches);
 
-        // If LCP is empty (e.g., no common prefix), return original input
+        // If LCP is empty (e.g., "apple" and "banana"), return original input
         return lcp.isEmpty() ? currentInput : lcp;
     }
 
     /**
      * Finds the Longest Common Prefix (LCP) among a list of strings.
-     * * @param strings The list of strings to search.
-     * 
+     * @param strings The list of strings to search.
      * @return The LCP.
      */
     private static String findLCP(List<String> strings) {
