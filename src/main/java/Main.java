@@ -40,7 +40,12 @@ public class Main {
                             sb.append("t ");
                             System.out.print("t ");
                         } else {
-                            System.out.print((char) 7);
+                            String fileName = fileOnTab(str);
+                            if (fileName == null) {
+                                System.out.print((char) 7);
+                            } else {
+                                System.out.print(fileName.substring(str.length()) + " ");
+                            }
                         }
                     } else if (ch == '\r' || ch == '\n') {
                         System.out.println();
@@ -422,6 +427,28 @@ public class Main {
             return s.substring(1, s.length() - 1);
         }
         return s;
+    }
+
+    static String fileOnTab(String str) {
+        String path = System.getenv("PATH");
+        if (path == null || path.isEmpty())
+            return null;
+
+        for (String dir : path.split(File.pathSeparator)) {
+            File d = new File(dir);
+            if (!d.isDirectory())
+                continue;
+
+            File[] matches = d.listFiles(f -> f.isFile() && f.getName().startsWith(str) && f.canExecute());
+            if (matches == null || matches.length == 0)
+                continue;
+            Arrays.sort(
+                    matches,
+                    Comparator.comparingInt((File f) -> f.getName().equals(str) ? 0 : 1)
+                            .thenComparing(File::getName));
+            return matches[0].getName();
+        }
+        return null;
     }
 
     static String resolveOnPath(String name) {
