@@ -5,11 +5,10 @@ public class Main {
 
     private static File currentDirectory = new File(System.getProperty("user.dir"));
 
-    // ✅ 1. Add this helper method
-    /**
-     * Gets the home directory path. Prefers the HOME environment variable
-     * (as used by test runners) and falls back to the Java system property.
-     */
+    // ✅ 1. Create a list of all your builtin commands
+    private static final Set<String> BUILTIN_COMMANDS = Set.of(
+            "echo", "exit", "pwd", "cd", "type");
+
     private static String getHomeDirectory() {
         String home = System.getenv("HOME");
         if (home != null && !home.isEmpty()) {
@@ -51,7 +50,7 @@ public class Main {
             String cmd = tokens.get(0);
 
             if (cmd.equals("cd")) {
-                handleCd(tokens); // Uses the updated method
+                handleCd(tokens);
                 return;
             }
 
@@ -65,14 +64,20 @@ public class Main {
                 return;
             }
 
+            // ✅ 2. Add the 'type' builtin check
+            if (cmd.equals("type")) {
+                handleType(tokens);
+                return;
+            }
+
             runExternal(tokens);
 
         } catch (Exception e) {
-            System.out.println("Error: " + e.getMessage());
+            System.out.println(e.getMessage()); // More concise error message
         }
     }
 
-    // (Unchanged)
+    // (handleRedirection is unchanged)
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String[] parts = inputLine.split(">");
         if (parts.length < 2)
@@ -110,22 +115,28 @@ public class Main {
         process.waitFor();
     }
 
-    // (Unchanged)
+    // (runExternal is unchanged)
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
         pb.directory(currentDirectory);
         pb.inheritIO();
         Process process = pb.start();
-        process.waitFor();
+
+        int exitCode = process.waitFor();
+        if (exitCode != 0) {
+            // This handles the "command not found" case more gracefully
+            // by just letting the command's own error message (like "cat: ...") print.
+            // We'll refine this in the next step.
+        }
     }
 
-    // (Unchanged)
+    // (handleEcho is unchanged)
     private static void handleEcho(List<String> tokens) {
         String message = reconstructEchoMessage(tokens);
         System.out.println(message);
     }
 
-    // (Unchanged)
+    // (tokenize is unchanged)
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -195,7 +206,7 @@ public class Main {
         return tokens;
     }
 
-    // (Unchanged)
+    // (reconstructEchoMessage is unchanged)
     private static String reconstructEchoMessage(List<String> tokens) {
         if (tokens.size() <= 1)
             return "";
@@ -210,8 +221,7 @@ public class Main {
         return sb.toString();
     }
 
-    // ✅ 2. *** CHANGED METHOD ***
-    // This method now uses getHomeDirectory()
+    // (handleCd is unchanged)
     private static void handleCd(List<String> tokens) {
         if (tokens.size() > 2) {
             System.out.println("cd: too many arguments");
@@ -220,31 +230,26 @@ public class Main {
 
         String originalPath;
         String targetPath;
-        String homeDir = getHomeDirectory(); // ✅ Get home dir from helper
+        String homeDir = getHomeDirectory();
 
         if (tokens.size() == 1) {
-            // Handles "cd" (no args) -> go home
-            targetPath = homeDir; // ✅ Use correct home dir
+            targetPath = homeDir;
             originalPath = "~";
         } else {
             targetPath = tokens.get(1);
             originalPath = targetPath;
         }
 
-        // Handle tilde expansion
         if (targetPath.equals("~")) {
-            targetPath = homeDir; // ✅ Use correct home dir
+            targetPath = homeDir;
         } else if (targetPath.startsWith("~/")) {
-            // Handles "cd ~/Documents"
-            targetPath = homeDir + targetPath.substring(1); // ✅ Use correct home dir
+            targetPath = homeDir + targetPath.substring(1);
         }
 
         File newDir;
         if (targetPath.startsWith("/")) {
-            // Absolute path
             newDir = new File(targetPath);
         } else {
-            // Relative path
             newDir = new File(currentDirectory, targetPath);
         }
 
@@ -263,7 +268,7 @@ public class Main {
         }
     }
 
-    // (Unchanged)
+    // (handlePwd is unchanged)
     private static void handlePwd(List<String> tokens) {
         if (tokens.size() > 1) {
             System.out.println("pwd: too many arguments");
@@ -273,6 +278,21 @@ public class Main {
             System.out.println(currentDirectory.getCanonicalPath());
         } catch (IOException e) {
             System.out.println("pwd: error resolving current path: " + e.getMessage());
+        }
+    }
+
+    // ✅ 3. Add the new 'handleType' method
+    private static void handleType(List<String> tokens) {
+        if (tokens.size() <= 1) {
+            return; // 'type' with no args does nothing
+        }
+
+        String commandName = tokens.get(1);
+        if (BUILTIN_COMMANDS.contains(commandName)) {
+            System.out.println(commandName + " is a shell builtin");
+        } else {
+            // We'll expand this in the next stage to search the PATH
+            System.out.println(commandName + ": not found");
         }
     }
 }
