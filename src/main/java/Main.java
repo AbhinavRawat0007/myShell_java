@@ -64,13 +64,14 @@ public class Main {
       return;
     }
 
-    // Build argv array where argv[0] = command name (not full path)
-    String[] fullCommand = new String[args.length + 2];
-    fullCommand[0] = path; // actual executable to run
-    fullCommand[1] = command; // argv[0] for the child process
-    System.arraycopy(args, 0, fullCommand, 2, args.length);
+    // ✅ Correct argv: argv[0] should be command name, not full path
+    String[] fullCommand = new String[args.length + 1];
+    fullCommand[0] = command;
+    System.arraycopy(args, 0, fullCommand, 1, args.length);
 
-    ProcessBuilder pb = new ProcessBuilder(fullCommand);
+    // ✅ Use path only for process execution, not as argv[0]
+    ProcessBuilder pb = new ProcessBuilder();
+    pb.command(fullPathArgs(path, fullCommand));
     pb.directory(new File("."));
     pb.redirectErrorStream(true);
     pb.environment().put("PATH", System.getenv("PATH"));
@@ -80,10 +81,17 @@ public class Main {
     process.waitFor();
   }
 
+  // Helper: builds array starting with executable path, then argv contents
+  private static String[] fullPathArgs(String path, String[] argv) {
+    String[] result = new String[argv.length];
+    result[0] = path; // executable
+    System.arraycopy(argv, 1, result, 1, argv.length - 1);
+    return result;
+  }
+
   private static String getPath(String command) {
     String[] pathList = System.getenv("PATH").split(File.pathSeparator);
 
-    // ✅ Search left-to-right (standard shell order)
     for (String dir : pathList) {
       Path fullPath = Path.of(dir, command);
       if (Files.isRegularFile(fullPath) && Files.isExecutable(fullPath)) {
