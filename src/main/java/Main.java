@@ -8,5 +8,6 @@ public class Main {
         String command = Kb.nextLine();
         // Prints the "<command>: command not found" message
         System.out.println(command + ": command not found");
+        main(new String[0]);
     }
 }
