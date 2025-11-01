@@ -62,12 +62,16 @@ public class Main {
 
     // Construct full command array
     String[] fullCommand = new String[args.length + 1];
-    fullCommand[0] = path;
+    fullCommand[0] = command; // pass only the command name as argv[0]
     System.arraycopy(args, 0, fullCommand, 1, args.length);
 
-    Process process = new ProcessBuilder(fullCommand)
-        .redirectErrorStream(true)
-        .start();
+    ProcessBuilder pb = new ProcessBuilder(fullCommand);
+    pb.directory(new File("."));
+    pb.redirectErrorStream(true);
+    pb.environment().put("PATH", System.getenv("PATH"));
+    pb.command().set(0, path); // set executable path separately
+
+    Process process = pb.start();
 
     // Output everything from the process
     process.getInputStream().transferTo(System.out);
