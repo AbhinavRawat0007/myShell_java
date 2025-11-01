@@ -40,34 +40,33 @@ public class Main {
             }
 
             runExternal(tokens);
+
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
 
+    // ✅ Handles commands with output redirection, e.g. "echo hi > file.txt" or "ls
+    // > file.txt"
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
-        String[] split = inputLine.split(">");
-        if (split.length < 2)
+        String[] parts = inputLine.split(">");
+        if (parts.length < 2)
             return;
 
-        String left = split[0].trim();
-        String right = split[1].trim();
+        String left = parts[0].trim();
+        String right = parts[1].trim();
 
+        // remove optional "1" (like 1> or " 1>") before filename
         if (right.startsWith("1"))
             right = right.substring(1).trim();
 
         File outFile = new File(right);
-
         List<String> leftTokens = tokenize(left);
         if (leftTokens.isEmpty())
             return;
 
-        if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
-            leftTokens.remove(leftTokens.size() - 1);
-        }
-
-        String cmd = leftTokens.get(0);
-        if (cmd.equals("echo")) {
+        // handle builtin echo separately
+        if (leftTokens.get(0).equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                 pw.println(message);
@@ -75,16 +74,17 @@ public class Main {
             return;
         }
 
+        // ✅ External command redirection
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
         pb.redirectOutput(outFile);
-        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        pb.redirectError(ProcessBuilder.Redirect.INHERIT); // errors still go to console
         Process process = pb.start();
         process.waitFor();
     }
 
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
-        pb.inheritIO();
+        pb.inheritIO(); // show program output directly in shell
         Process process = pb.start();
         process.waitFor();
     }
@@ -94,53 +94,29 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Universal tokenizer covering all Codecrafters cases
+    // ✅ Handles single/double quotes in arguments
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean escaped = false;
+        boolean inSingle = false, inDouble = false;
 
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-
-            if (escaped) {
-                // Handle escape sequences correctly
-                if (c == 'n')
-                    current.append('\n');
-                else if (c == 't')
-                    current.append('\t');
-                else
-                    current.append(c);
-                escaped = false;
-                continue;
-            }
-
-            if (c == '\\') {
-                escaped = true;
-                continue;
-            }
-
+        for (char c : input.toCharArray()) {
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
             }
-
             if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
-
             if (Character.isWhitespace(c) && !inSingle && !inDouble) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
                 }
-                continue;
+            } else {
+                current.append(c);
             }
-
-            current.append(c);
         }
 
         if (current.length() > 0)
@@ -160,14 +136,11 @@ public class Main {
         }
 
         String message = sb.toString().trim();
-
+        // strip matching quotes
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
             message = message.substring(1, message.length() - 1);
         }
-
-        if (message.endsWith(" 1") || message.endsWith("1"))
-            message = message.replaceAll("\\s*1$", "");
 
         return message;
     }
