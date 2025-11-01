@@ -5,7 +5,6 @@ public class Main {
 
     private static File currentDirectory = new File(System.getProperty("user.dir"));
 
-    // ✅ 1. Create a list of all your builtin commands
     private static final Set<String> BUILTIN_COMMANDS = Set.of(
             "echo", "exit", "pwd", "cd", "type");
 
@@ -64,16 +63,15 @@ public class Main {
                 return;
             }
 
-            // ✅ 2. Add the 'type' builtin check
             if (cmd.equals("type")) {
-                handleType(tokens);
+                handleType(tokens); // Uses the updated method
                 return;
             }
 
             runExternal(tokens);
 
         } catch (Exception e) {
-            System.out.println(e.getMessage()); // More concise error message
+            System.out.println(e.getMessage());
         }
     }
 
@@ -124,9 +122,8 @@ public class Main {
 
         int exitCode = process.waitFor();
         if (exitCode != 0) {
-            // This handles the "command not found" case more gracefully
-            // by just letting the command's own error message (like "cat: ...") print.
-            // We'll refine this in the next step.
+            // We'll let the process's own error stream (from inheritIO)
+            // handle messages like "cat: nonexistent: No such file or directory"
         }
     }
 
@@ -281,7 +278,8 @@ public class Main {
         }
     }
 
-    // ✅ 3. Add the new 'handleType' method
+    // ✅ 1. *** CHANGED METHOD ***
+    // This method now searches the PATH for external commands
     private static void handleType(List<String> tokens) {
         if (tokens.size() <= 1) {
             return; // 'type' with no args does nothing
@@ -291,8 +289,44 @@ public class Main {
         if (BUILTIN_COMMANDS.contains(commandName)) {
             System.out.println(commandName + " is a shell builtin");
         } else {
-            // We'll expand this in the next stage to search the PATH
-            System.out.println(commandName + ": not found");
+            // ✅ Search the PATH
+            String executablePath = findExecutable(commandName);
+            if (executablePath != null) {
+                System.out.println(commandName + " is " + executablePath);
+            } else {
+                System.out.println(commandName + ": not found");
+            }
         }
+    }
+
+    // ✅ 2. Add this new helper method
+    /**
+     * Searches for an executable file in the directories listed
+     * in the PATH environment variable.
+     *
+     * @param commandName The name of the command to find.
+     * @return The full canonical path to the executable, or null if not found.
+     */
+    private static String findExecutable(String commandName) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isEmpty()) {
+            return null;
+        }
+
+        String[] directories = pathEnv.split(":");
+        for (String dir : directories) {
+            File file = new File(dir, commandName);
+
+            // Check if the file exists and is executable
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                try {
+                    return file.getCanonicalPath();
+                } catch (IOException e) {
+                    // Problem resolving path, ignore and continue search
+                }
+            }
+        }
+
+        return null; // Not found in any PATH directory
     }
 }
