@@ -72,7 +72,7 @@ public class Main {
 
         // handle built-in echo separately
         if (leftTokens.get(0).equals("echo")) {
-            String message = reconstructEchoMessage(leftTokens);
+            String message = reconstructEchoMessage(leftTokens); // Uses the corrected method
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                 pw.println(message);
             }
@@ -95,7 +95,7 @@ public class Main {
     }
 
     private static void handleEcho(List<String> tokens) {
-        String message = reconstructEchoMessage(tokens);
+        String message = reconstructEchoMessage(tokens); // Uses the corrected method
         System.out.println(message);
     }
 
@@ -173,11 +173,14 @@ public class Main {
         return tokens;
     }
 
-    // ✅ Echo message builder that keeps escaped quotes properly
+    // ✅ *** CHANGED METHOD ***
+    // This method now correctly joins the tokens without stripping quotes.
     private static String reconstructEchoMessage(List<String> tokens) {
         if (tokens.size() <= 1)
             return "";
 
+        // The tokenizer has already handled all quoting and escapes.
+        // `echo` just needs to print the resulting arguments separated by a space.
         StringBuilder sb = new StringBuilder();
         for (int i = 1; i < tokens.size(); i++) {
             sb.append(tokens.get(i));
@@ -185,19 +188,6 @@ public class Main {
                 sb.append(" ");
         }
 
-        String message = sb.toString();
-
-        // ⚙️ Don’t strip quotes if they were escaped
-        if ((message.startsWith("'") && message.endsWith("'")) ||
-                (message.startsWith("\"") && message.endsWith("\""))) {
-            if (!(message.startsWith("\\") || message.endsWith("\\"))) {
-                message = message.substring(1, message.length() - 1);
-            }
-        }
-
-        // ✅ Remove accidental trailing "1"
-        message = message.replaceAll("\\s*1$", "").trim();
-
-        return message;
+        return sb.toString();
     }
 }
