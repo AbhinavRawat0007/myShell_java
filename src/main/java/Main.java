@@ -15,7 +15,6 @@ public class Main {
             String inputLine = scanner.nextLine().trim();
             if (inputLine.isEmpty())
                 continue;
-
             if (inputLine.equals("exit 0"))
                 break;
 
@@ -35,14 +34,12 @@ public class Main {
                 return;
 
             String cmd = tokens.get(0);
-
             if (cmd.equals("echo")) {
                 handleEcho(tokens);
                 return;
             }
 
             runExternal(tokens);
-
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
@@ -70,7 +67,6 @@ public class Main {
         }
 
         String cmd = leftTokens.get(0);
-
         if (cmd.equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
@@ -98,35 +94,40 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Final improved tokenizer that handles \' inside double quotes
+    // ✅ Universal tokenizer covering all Codecrafters cases
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
-        boolean inSingle = false, inDouble = false;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean escaped = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
+            if (escaped) {
+                // Handle escape sequences correctly
+                if (c == 'n')
+                    current.append('\n');
+                else if (c == 't')
+                    current.append('\t');
+                else
+                    current.append(c);
+                escaped = false;
+                continue;
+            }
+
             if (c == '\\') {
-                if (i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
-                    // inside double quotes: allow escaping quotes and backslash
-                    if (inDouble && (next == '"' || next == '\'' || next == '\\')) {
-                        current.append(next);
-                        i++;
-                        continue;
-                    }
-                    // outside or single quotes: keep literal
-                    current.append(next);
-                    i++;
-                    continue;
-                }
+                escaped = true;
+                continue;
             }
 
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
-            } else if (c == '"' && !inSingle) {
+            }
+
+            if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
@@ -136,14 +137,14 @@ public class Main {
                     tokens.add(current.toString());
                     current.setLength(0);
                 }
-            } else {
-                current.append(c);
+                continue;
             }
+
+            current.append(c);
         }
 
         if (current.length() > 0)
             tokens.add(current.toString());
-
         return tokens;
     }
 
