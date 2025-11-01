@@ -10,9 +10,11 @@ public class Main {
             System.out.print("$ ");
             System.out.flush();
 
-            if (!scanner.hasNextLine()) break;
+            if (!scanner.hasNextLine())
+                break;
             String inputLine = scanner.nextLine().trim();
-            if (inputLine.isEmpty()) continue;
+            if (inputLine.isEmpty())
+                continue;
 
             if (inputLine.equals("exit 0")) {
                 break;
@@ -36,11 +38,7 @@ public class Main {
 
             // Built-in 'echo' handling
             if (cmd.equals("echo")) {
-                for (int i = 1; i < tokens.size(); i++) {
-                    System.out.print(tokens.get(i));
-                    if (i < tokens.size() - 1) System.out.print(" ");
-                }
-                System.out.println();
+                printEcho(tokens);
                 return;
             }
 
@@ -53,15 +51,17 @@ public class Main {
     }
 
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
-        // Example: echo 'Hello Alice' 1> /tmp/baz/qux.md
+        // Example: echo 'Hello Emily' 1> /tmp/bar/qux.md
         String[] parts = inputLine.split(">");
-        if (parts.length < 2) return;
+        if (parts.length < 2)
+            return;
 
         String left = parts[0].trim();
         String right = parts[1].trim();
 
-        // Remove optional "1" (like "1>")
-        if (right.startsWith("1")) right = right.substring(1).trim();
+        // remove optional "1" (e.g., "1>")
+        if (right.startsWith("1"))
+            right = right.substring(1).trim();
 
         File outFile = new File(right);
 
@@ -71,12 +71,18 @@ public class Main {
         // Built-in echo redirect handling
         if (cmd.equals("echo")) {
             try (FileOutputStream fos = new FileOutputStream(outFile);
-                 PrintWriter writer = new PrintWriter(fos)) {
-                for (int i = 1; i < cmdParts.size(); i++) {
-                    writer.print(cmdParts.get(i));
-                    if (i < cmdParts.size() - 1) writer.print(" ");
+                    PrintWriter writer = new PrintWriter(fos)) {
+
+                // Join message after 'echo'
+                String message = left.substring(4).trim();
+
+                // Strip quotes if present
+                if ((message.startsWith("'") && message.endsWith("'")) ||
+                        (message.startsWith("\"") && message.endsWith("\""))) {
+                    message = message.substring(1, message.length() - 1);
                 }
-                writer.println();
+
+                writer.println(message);
             }
             return;
         }
@@ -92,11 +98,27 @@ public class Main {
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         String cmd = tokens.get(0);
         ProcessBuilder pb = new ProcessBuilder(tokens);
-
-        // inheritIO connects process output/error to terminal
         pb.inheritIO();
-
         Process process = pb.start();
         process.waitFor();
+    }
+
+    private static void printEcho(List<String> tokens) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 1; i < tokens.size(); i++) {
+            sb.append(tokens.get(i));
+            if (i < tokens.size() - 1)
+                sb.append(" ");
+        }
+
+        String message = sb.toString();
+
+        // Strip surrounding quotes
+        if ((message.startsWith("'") && message.endsWith("'")) ||
+                (message.startsWith("\"") && message.endsWith("\""))) {
+            message = message.substring(1, message.length() - 1);
+        }
+
+        System.out.println(message);
     }
 }
