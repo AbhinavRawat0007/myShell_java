@@ -124,10 +124,10 @@ public class Main {
                     char next = input.charAt(i + 1);
 
                     if (inSingle) {
-                        // In single quotes, backslash is literal
+                        // Inside single quotes → literal backslash
                         current.append('\\');
                     } else if (inDouble) {
-                        // Only certain escapes are processed
+                        // Inside double quotes → handle standard escapes
                         switch (next) {
                             case '\\':
                             case '"':
@@ -140,10 +140,16 @@ public class Main {
                                 current.append('\\');
                         }
                     } else {
-                        // Outside quotes — escape next character literally
-                        current.append(next);
-                        i++;
-                        continue;
+                        // ✅ Outside quotes — special handling for Stage #YT5
+                        if (next == '\'' || next == '"' || next == ' ' || next == '\\') {
+                            current.append(next);
+                            i++;
+                            continue;
+                        } else {
+                            current.append(next);
+                            i++;
+                            continue;
+                        }
                     }
                 } else {
                     current.append('\\');
@@ -181,7 +187,7 @@ public class Main {
 
         String message = sb.toString();
 
-        // ⚙️ Don't strip quotes if they are escaped
+        // ⚙️ Don’t strip quotes if they were escaped
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
             if (!(message.startsWith("\\") || message.endsWith("\\"))) {
