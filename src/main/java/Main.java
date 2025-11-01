@@ -49,7 +49,6 @@ public class Main {
     }
 
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
-        // Handles: echo 'Hello Maria' 1> /tmp/foo/qux.md
         String[] split = inputLine.split(">");
         if (split.length < 2)
             return;
@@ -57,7 +56,6 @@ public class Main {
         String left = split[0].trim();
         String right = split[1].trim();
 
-        // Remove optional "1"
         if (right.startsWith("1"))
             right = right.substring(1).trim();
 
@@ -67,7 +65,6 @@ public class Main {
         if (leftTokens.isEmpty())
             return;
 
-        // ✅ Remove trailing "1" token before redirection (fixes cat: 1 error)
         if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
             leftTokens.remove(leftTokens.size() - 1);
         }
@@ -75,7 +72,6 @@ public class Main {
         String cmd = leftTokens.get(0);
 
         if (cmd.equals("echo")) {
-            // Join message after echo
             String message = reconstructEchoMessage(leftTokens);
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                 pw.println(message);
@@ -83,7 +79,6 @@ public class Main {
             return;
         }
 
-        // Otherwise handle external command
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
         pb.redirectOutput(outFile);
         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -103,7 +98,7 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Improved Tokenizer — handles quotes and backslashes correctly
+    // ✅ Final improved tokenizer that handles \' inside double quotes
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -113,16 +108,19 @@ public class Main {
             char c = input.charAt(i);
 
             if (c == '\\') {
-                if (inDouble && i + 1 < input.length()) {
+                if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
-                    if (next == '\\' || next == '"' || next == '\'') {
+                    // inside double quotes: allow escaping quotes and backslash
+                    if (inDouble && (next == '"' || next == '\'' || next == '\\')) {
                         current.append(next);
                         i++;
                         continue;
                     }
+                    // outside or single quotes: keep literal
+                    current.append(next);
+                    i++;
+                    continue;
                 }
-                current.append(c);
-                continue;
             }
 
             if (c == '\'' && !inDouble) {
@@ -162,13 +160,11 @@ public class Main {
 
         String message = sb.toString().trim();
 
-        // Strip quotes cleanly
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
             message = message.substring(1, message.length() - 1);
         }
 
-        // remove stray '1' at end if caused by redirection tokens
         if (message.endsWith(" 1") || message.endsWith("1"))
             message = message.replaceAll("\\s*1$", "");
 
