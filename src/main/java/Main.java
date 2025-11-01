@@ -64,18 +64,21 @@ public class Main {
       return;
     }
 
-    // Build argv array: argv[0] should be the *command name*, not full path
+    // argv[0] should be the command name, not the full path
     String[] fullCommand = new String[args.length + 1];
-    fullCommand[0] = command; // argv[0]
+    fullCommand[0] = command;
     System.arraycopy(args, 0, fullCommand, 1, args.length);
 
-    ProcessBuilder pb = new ProcessBuilder(fullCommand);
+    // Use absolute path for execution, but keep argv[0] unchanged
+    ProcessBuilder pb = new ProcessBuilder();
+    pb.command().add(path); // executable path
+    for (int i = 1; i < fullCommand.length; i++) {
+      pb.command().add(fullCommand[i]); // rest of the args (argv[1..])
+    }
+
     pb.directory(new File("."));
     pb.redirectErrorStream(true);
     pb.environment().put("PATH", System.getenv("PATH"));
-
-    // Set actual executable path but keep argv[0] as command name
-    pb.command().set(0, path);
 
     Process process = pb.start();
     process.getInputStream().transferTo(System.out);
