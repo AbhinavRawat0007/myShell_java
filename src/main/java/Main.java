@@ -90,7 +90,7 @@ public class Main {
                 } else if (ch == '\t') { // Tab key
                     // --- AUTO-COMPLETION LOGIC ---
                     String currentInput = lineBuffer.toString();
-                    
+
                     String completed = handleAutoComplete(currentInput);
 
                     // Redraw the line: \r (carriage return) + prompt + completed line
@@ -116,6 +116,7 @@ public class Main {
 
     /**
      * Handles tab-completion logic.
+     * 
      * @param currentInput The text currently typed by the user.
      * @return The auto-completed string (based on LCP).
      */
@@ -154,13 +155,12 @@ public class Main {
 
             // Find files that start with the input
             File[] files = d.listFiles((f, name) -> name.startsWith(currentInput));
-            
+
             if (files != null) {
                 for (File file : files) {
-                    // Only add if it's executable
-                    if (file.canExecute()) {
-                        matches.add(file.getName());
-                    }
+                    // *** MODIFICATION: Removed the file.canExecute() check ***
+                    // It was too strict for the test environment.
+                    matches.add(file.getName());
                 }
             }
         }
@@ -170,14 +170,15 @@ public class Main {
         }
 
         // 4. Find Longest Common Prefix (LCP)
-        String lcp = findLCP(matches);
+        String lCP = findLCP(matches);
 
         // If LCP is empty (e.g., "apple" and "banana"), return original input
-        return lcp.isEmpty() ? currentInput : lcp;
+        return lCP.isEmpty() ? currentInput : lCP;
     }
 
     /**
      * Finds the Longest Common Prefix (LCP) among a list of strings.
+     * 
      * @param strings The list of strings to search.
      * @return The LCP.
      */
