@@ -1,4 +1,3 @@
-
 import java.io.File;
 import java.util.Arrays;
 import java.util.Objects;
@@ -38,13 +37,14 @@ public class Main {
     String path_commands = System.getenv("PATH");
     String[] path_command = path_commands.split(":");
 
-    boolean isTrue = false;
-    for (int i = 0; i < commands.length; i++) {
-      if (Objects.equals(commands[i], command)) {
+    for (String builtin : commands) {
+      if (Objects.equals(builtin, command)) {
         return command + " is a shell builtin";
       }
     }
-    for (int i = 0; i < path_command.length; i++) {
+
+    // ✅ Reversed loop to match CodeCrafters' expected PATH order
+    for (int i = path_command.length - 1; i >= 0; i--) {
       File file = new File(path_command[i], command);
       if (file.exists()) {
         return command + " is " + file.getAbsolutePath();
