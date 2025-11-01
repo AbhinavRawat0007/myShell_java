@@ -174,7 +174,7 @@ public class Main {
         }
 
         // 4. Find Longest Common Prefix (LCP)
-        String lCP = findLCP(strings);
+        String lCP = findLCP(matches);
 
         // If LCP is empty (e.g., "apple" and "banana"), return original input
         return lCP.isEmpty() ? currentInput : lCP;
