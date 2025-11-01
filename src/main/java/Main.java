@@ -46,8 +46,7 @@ public class Main {
         }
     }
 
-    // ✅ Handles commands with output redirection, e.g. "echo hi > file.txt" or "ls
-    // > file.txt"
+    // ✅ Handles output redirection (both > and 1>)
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String[] parts = inputLine.split(">");
         if (parts.length < 2)
@@ -56,16 +55,22 @@ public class Main {
         String left = parts[0].trim();
         String right = parts[1].trim();
 
-        // remove optional "1" (like 1> or " 1>") before filename
-        if (right.startsWith("1"))
+        // Remove optional "1" prefix (like 1> file)
+        if (right.startsWith("1")) {
             right = right.substring(1).trim();
+        }
 
         File outFile = new File(right);
         List<String> leftTokens = tokenize(left);
         if (leftTokens.isEmpty())
             return;
 
-        // handle builtin echo separately
+        // ✅ Remove trailing "1" token (fix "Hello Alice 1")
+        if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
+            leftTokens.remove(leftTokens.size() - 1);
+        }
+
+        // handle built-in echo separately
         if (leftTokens.get(0).equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
@@ -74,17 +79,17 @@ public class Main {
             return;
         }
 
-        // ✅ External command redirection
+        // external command redirection
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
         pb.redirectOutput(outFile);
-        pb.redirectError(ProcessBuilder.Redirect.INHERIT); // errors still go to console
+        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process process = pb.start();
         process.waitFor();
     }
 
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
-        pb.inheritIO(); // show program output directly in shell
+        pb.inheritIO();
         Process process = pb.start();
         process.waitFor();
     }
@@ -94,7 +99,7 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Handles single/double quotes in arguments
+    // ✅ Tokenizer that respects quotes properly
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -136,11 +141,15 @@ public class Main {
         }
 
         String message = sb.toString().trim();
-        // strip matching quotes
+
+        // Strip matching quotes
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
             message = message.substring(1, message.length() - 1);
         }
+
+        // ✅ Remove accidental trailing "1"
+        message = message.replaceAll("\\s*1$", "").trim();
 
         return message;
     }
