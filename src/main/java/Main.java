@@ -37,7 +37,7 @@ public class Main {
 
     private static void handleCommand(String inputLine) {
         try {
-            // This check correctly finds ">", "1>", "2>", ">>", and "1>>"
+            // This check correctly finds all redirection operators
             if (inputLine.contains(">")) {
                 handleRedirection(inputLine); // Uses the updated method
                 return;
@@ -77,15 +77,18 @@ public class Main {
     }
 
     // ✅ *** CHANGED METHOD ***
-    // This method now handles ">>" and "1>>" for appending stdout
+    // This method now handles "2>>" for appending stderr
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String operator;
         String[] parts;
 
-        // Check for 2-char operators first to avoid errors
+        // Check for 3-char operators first to avoid partial matches
         if (inputLine.contains("1>>")) {
             operator = "1>>";
             parts = inputLine.split("1>>", 2);
+        } else if (inputLine.contains("2>>")) { // ✅ New check
+            operator = "2>>";
+            parts = inputLine.split("2>>", 2);
         } else if (inputLine.contains(">>")) {
             operator = ">>";
             parts = inputLine.split(">>", 2);
@@ -117,13 +120,17 @@ public class Main {
             String message = reconstructEchoMessage(leftTokens);
 
             if (operator.equals("2>")) {
-                // Stderr redirect: echo's output goes to console, file is emptied
+                // Stderr overwrite: echo's output goes to console, file is emptied
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
-                    // Write nothing
-                }
+                    /* Write nothing */ }
+                System.out.println(message);
+            } else if (operator.equals("2>>")) { // ✅ New case
+                // Stderr append: echo's output goes to console, file is appended with nothing
+                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) {
+                    /* Write nothing */ }
                 System.out.println(message);
             } else if (operator.equals("1>>") || operator.equals(">>")) {
-                // ✅ Stdout append
+                // Stdout append
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) { // 'true' for append
                     pw.println(message);
                 }
@@ -144,8 +151,12 @@ public class Main {
             // Stderr overwrite
             pb.redirectError(outFile);
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        } else if (operator.equals("2>>")) { // ✅ New case
+            // Stderr append
+            pb.redirectError(ProcessBuilder.Redirect.appendTo(outFile));
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         } else if (operator.equals("1>>") || operator.equals(">>")) {
-            // ✅ Stdout append
+            // Stdout append
             pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outFile));
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         } else {
