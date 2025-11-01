@@ -114,19 +114,34 @@ public class Main {
     public static void handleCd(String[] parts) {
         if (parts.length < 2)
             return;
-        File newDir = new File(parts[1]);
+
+        String target = parts[1];
+
+        if (target.equals("~")) {
+            String home = System.getenv("HOME");
+            if (home == null || home.isEmpty()) {
+                System.out.println("cd: HOME not set");
+                return;
+            }
+            currentDir = new File(home);
+            return;
+        }
+
+        File newDir = new File(target);
         if (!newDir.isAbsolute())
-            newDir = new File(currentDir, parts[1]);
+            newDir = new File(currentDir, target);
+
         try {
             newDir = newDir.getCanonicalFile();
         } catch (IOException e) {
-            System.out.println("cd: " + parts[1] + ": No such file or directory");
+            System.out.println("cd: " + target + ": No such file or directory");
             return;
         }
+
         if (newDir.exists() && newDir.isDirectory()) {
             currentDir = newDir;
         } else {
-            System.out.println("cd: " + parts[1] + ": No such file or directory");
+            System.out.println("cd: " + target + ": No such file or directory");
         }
     }
 }
