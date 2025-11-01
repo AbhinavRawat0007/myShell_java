@@ -154,9 +154,8 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // *** THIS IS THE FIX: Use java.nio.file.DirectoryStream ***
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(d.toPath(),
-                    p -> p.getFileName().toString().startsWith(currentInput))) {
+            // *** THIS IS THE FIX: Use a glob pattern (e.g., "xyz_*") ***
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(d.toPath(), currentInput + "*")) {
                 for (Path entry : stream) {
                     matches.add(entry.getFileName().toString());
                 }
