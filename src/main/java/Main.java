@@ -64,18 +64,13 @@ public class Main {
       return;
     }
 
-    // argv[0] should be the command name, not the full path
-    String[] fullCommand = new String[args.length + 1];
-    fullCommand[0] = command;
-    System.arraycopy(args, 0, fullCommand, 1, args.length);
+    // Build argv array where argv[0] = command name (not full path)
+    String[] fullCommand = new String[args.length + 2];
+    fullCommand[0] = path; // actual executable to run
+    fullCommand[1] = command; // argv[0] for the child process
+    System.arraycopy(args, 0, fullCommand, 2, args.length);
 
-    // Use absolute path for execution, but keep argv[0] unchanged
-    ProcessBuilder pb = new ProcessBuilder();
-    pb.command().add(path); // executable path
-    for (int i = 1; i < fullCommand.length; i++) {
-      pb.command().add(fullCommand[i]); // rest of the args (argv[1..])
-    }
-
+    ProcessBuilder pb = new ProcessBuilder(fullCommand);
     pb.directory(new File("."));
     pb.redirectErrorStream(true);
     pb.environment().put("PATH", System.getenv("PATH"));
