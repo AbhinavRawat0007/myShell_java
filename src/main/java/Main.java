@@ -1,5 +1,15 @@
 import java.io.*;
 import java.util.*;
+// --- NEW JLINE IMPORTS ---
+import org.jline.reader.Completer;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.UserInterruptException;
+import org.jline.reader.EndOfFileException;
+import org.jline.reader.impl.completer.StringsCompleter;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
+// --- END JLINE IMPORTS ---
 
 public class Main {
 
@@ -16,30 +26,55 @@ public class Main {
         return System.getProperty("user.home");
     }
 
+    // ✅ *** CHANGED METHOD ***
+    // This method is now updated to use JLine instead of Scanner
     public static void main(String[] args) throws Exception {
-        Scanner scanner = new Scanner(System.in);
+        // --- JLine Setup ---
+        Terminal terminal = TerminalBuilder.builder().system(true).build();
 
+        // Create a completer. This is what provides the tab-completion.
+        // We give it the list of our builtin commands.
+        Completer completer = new StringsCompleter(BUILTIN_COMMANDS);
+
+        LineReader reader = LineReaderBuilder.builder()
+                .terminal(terminal)
+                .completer(completer)
+                .build();
+        // --- End JLine Setup ---
+
+        // --- New JLine Main Loop ---
         while (true) {
-            System.out.print("$ ");
-            System.out.flush();
-
-            if (!scanner.hasNextLine())
-                break;
-            String inputLine = scanner.nextLine().trim();
-            if (inputLine.isEmpty())
+            String inputLine = null;
+            try {
+                // This readLine handles tab-completion, history, etc.
+                // It also shows the prompt "$ ".
+                inputLine = reader.readLine("$ ");
+            } catch (UserInterruptException e) {
+                // User pressed Ctrl+C, just show a new prompt
                 continue;
-            if (inputLine.equals("exit 0"))
+            } catch (EndOfFileException e) {
+                // User pressed Ctrl+D, this means end of input.
+                break; // Exit the loop
+            }
+
+            inputLine = inputLine.trim();
+            if (inputLine.isEmpty()) {
+                continue;
+            }
+            if (inputLine.equals("exit 0")) {
                 break;
+            }
 
             handleCommand(inputLine);
         }
+        // --- End New JLine Main Loop ---
     }
 
+    // (handleCommand is unchanged)
     private static void handleCommand(String inputLine) {
         try {
-            // This check correctly finds all redirection operators
             if (inputLine.contains(">")) {
-                handleRedirection(inputLine); // Uses the updated method
+                handleRedirection(inputLine);
                 return;
             }
 
@@ -76,17 +111,15 @@ public class Main {
         }
     }
 
-    // ✅ *** CHANGED METHOD ***
-    // This method now handles "2>>" for appending stderr
+    // (handleRedirection is unchanged)
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String operator;
         String[] parts;
 
-        // Check for 3-char operators first to avoid partial matches
         if (inputLine.contains("1>>")) {
             operator = "1>>";
             parts = inputLine.split("1>>", 2);
-        } else if (inputLine.contains("2>>")) { // ✅ New check
+        } else if (inputLine.contains("2>>")) {
             operator = "2>>";
             parts = inputLine.split("2>>", 2);
         } else if (inputLine.contains(">>")) {
@@ -102,7 +135,7 @@ public class Main {
             operator = ">";
             parts = inputLine.split(">", 2);
         } else {
-            return; // Should be unreachable
+            return;
         }
 
         String left = parts[0].trim();
@@ -115,27 +148,22 @@ public class Main {
 
         String cmd = leftTokens.get(0);
 
-        // handle built-in echo
         if (cmd.equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
 
             if (operator.equals("2>")) {
-                // Stderr overwrite: echo's output goes to console, file is emptied
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                     /* Write nothing */ }
                 System.out.println(message);
-            } else if (operator.equals("2>>")) { // ✅ New case
-                // Stderr append: echo's output goes to console, file is appended with nothing
+            } else if (operator.equals("2>>")) {
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) {
                     /* Write nothing */ }
                 System.out.println(message);
             } else if (operator.equals("1>>") || operator.equals(">>")) {
-                // Stdout append
-                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) { // 'true' for append
+                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) {
                     pw.println(message);
                 }
             } else {
-                // Stdout overwrite (">" or "1>")
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                     pw.println(message);
                 }
@@ -143,24 +171,19 @@ public class Main {
             return;
         }
 
-        // external command redirection
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
         pb.directory(currentDirectory);
 
         if (operator.equals("2>")) {
-            // Stderr overwrite
             pb.redirectError(outFile);
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-        } else if (operator.equals("2>>")) { // ✅ New case
-            // Stderr append
+        } else if (operator.equals("2>>")) {
             pb.redirectError(ProcessBuilder.Redirect.appendTo(outFile));
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         } else if (operator.equals("1>>") || operator.equals(">>")) {
-            // Stdout append
             pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outFile));
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         } else {
-            // Stdout overwrite (">" or "1>")
             pb.redirectOutput(outFile);
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
