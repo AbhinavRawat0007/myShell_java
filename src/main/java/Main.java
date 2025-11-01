@@ -18,9 +18,11 @@ public class Main {
 
       String[] parts = input.split(" ");
       String command = parts[0];
-      String[] arguments = parts.length > 1 ? java.util.Arrays.copyOfRange(parts, 1, parts.length) : new String[0];
+      String[] arguments = parts.length > 1
+          ? java.util.Arrays.copyOfRange(parts, 1, parts.length)
+          : new String[0];
 
-      // handle builtins
+      // Handle builtins
       if (command.equals("exit") || input.equals("exit 0")) {
         break;
       } else if (command.equals("echo")) {
@@ -53,38 +55,39 @@ public class Main {
     }
   }
 
-  private static void runExternalCommand(String command, String[] args) throws IOException, InterruptedException {
+  private static void runExternalCommand(String command, String[] args)
+      throws IOException, InterruptedException {
+
     String path = getPath(command);
     if (path == null) {
       System.out.printf("%s: command not found%n", command);
       return;
     }
 
-    // Construct full command array
+    // Build argv array: argv[0] should be the *command name*, not full path
     String[] fullCommand = new String[args.length + 1];
-    fullCommand[0] = command; // pass only the command name as argv[0]
+    fullCommand[0] = command; // argv[0]
     System.arraycopy(args, 0, fullCommand, 1, args.length);
 
     ProcessBuilder pb = new ProcessBuilder(fullCommand);
     pb.directory(new File("."));
     pb.redirectErrorStream(true);
     pb.environment().put("PATH", System.getenv("PATH"));
-    pb.command().set(0, path); // set executable path separately
+
+    // Set actual executable path but keep argv[0] as command name
+    pb.command().set(0, path);
 
     Process process = pb.start();
-
-    // Output everything from the process
     process.getInputStream().transferTo(System.out);
-
     process.waitFor();
   }
 
   private static String getPath(String command) {
     String[] pathList = System.getenv("PATH").split(File.pathSeparator);
 
-    // search from right to left (Codecrafters expects this order)
-    for (int i = pathList.length - 1; i >= 0; i--) {
-      Path fullPath = Path.of(pathList[i], command);
+    // ✅ Search left-to-right (standard shell order)
+    for (String dir : pathList) {
+      Path fullPath = Path.of(dir, command);
       if (Files.isRegularFile(fullPath) && Files.isExecutable(fullPath)) {
         return fullPath.toString();
       }
