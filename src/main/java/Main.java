@@ -37,8 +37,9 @@ public class Main {
 
     private static void handleCommand(String inputLine) {
         try {
+            // This check correctly finds ">", "1>", and "2>"
             if (inputLine.contains(">")) {
-                handleRedirection(inputLine);
+                handleRedirection(inputLine); // Uses the updated method
                 return;
             }
 
@@ -68,54 +69,90 @@ public class Main {
                 return;
             }
 
-            runExternal(tokens); // ✅ Uses updated runExternal
+            runExternal(tokens);
 
         } catch (Exception e) {
-            // ✅ This now prints a cleaner "command not found" error
             System.out.println(e.getMessage());
         }
     }
 
-    // (handleRedirection is unchanged)
+    // ✅ *** CHANGED METHOD ***
+    // This method now handles "2>", "1>", and ">"
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
-        String[] parts = inputLine.split(">");
-        if (parts.length < 2)
-            return;
+        String operator;
+        String[] parts;
+
+        // Must check for specific operators before the general one
+        if (inputLine.contains("2>")) {
+            operator = "2>";
+            parts = inputLine.split("2>", 2);
+        } else if (inputLine.contains("1>")) {
+            operator = "1>";
+            parts = inputLine.split("1>", 2);
+        } else if (inputLine.contains(">")) {
+            operator = ">";
+            parts = inputLine.split(">", 2);
+        } else {
+            return; // Should be unreachable
+        }
 
         String left = parts[0].trim();
         String right = parts[1].trim();
-
-        if (right.startsWith("1")) {
-            right = right.substring(1).trim();
-        }
-
         File outFile = new File(right);
         List<String> leftTokens = tokenize(left);
-        if (leftTokens.isEmpty())
+        if (leftTokens.isEmpty()) {
             return;
-
-        if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
-            leftTokens.remove(leftTokens.size() - 1);
         }
 
-        if (leftTokens.get(0).equals("echo")) {
+        String cmd = leftTokens.get(0);
+
+        // handle built-in echo
+        if (cmd.equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
-            try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
-                pw.println(message);
+            if (operator.equals("2>")) {
+                // Test case: echo 'Maria file cannot be found' 2> file
+                // echo's output goes to stdout, NOT the file.
+                // The file is just created/emptied.
+                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
+                    // Write nothing
+                }
+                System.out.println(message); // Echo's output still goes to console
+            } else {
+                // Redirecting stdout (">" or "1>")
+                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
+                    pw.println(message);
+                }
             }
             return;
         }
 
+        // external command redirection
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
         pb.directory(currentDirectory);
-        pb.redirectOutput(outFile);
-        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-        Process process = pb.start();
-        process.waitFor();
+
+        if (operator.equals("2>")) {
+            // Test case: ls nonexistent 2> file
+            // Redirect stderr to file, stdout to console
+            pb.redirectError(outFile);
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        } else {
+            // Test case: cat file1 file2 > file
+            // Redirect stdout (">" or "1>") to file, stderr to console
+            pb.redirectOutput(outFile);
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        try {
+            Process process = pb.start();
+            process.waitFor();
+        } catch (IOException e) {
+            // Same as runExternal: throw the formatted error
+            // for handleCommand to catch and print.
+            throw new IOException(leftTokens.get(0) + ": command not found");
+        }
     }
 
-    // ✅ *** CHANGED METHOD ***
-    // This now throws a specific error when the command isn't found
+    // (runExternal is unchanged)
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         try {
             ProcessBuilder pb = new ProcessBuilder(tokens);
@@ -124,8 +161,6 @@ public class Main {
             Process process = pb.start();
             process.waitFor();
         } catch (IOException e) {
-            // This catches "No such file or directory" and re-throws a
-            // shell-formatted error for handleCommand to catch and print.
             throw new IOException(tokens.get(0) + ": command not found");
         }
     }
@@ -281,7 +316,7 @@ public class Main {
         }
     }
 
-    // (handleType is unchanged, but relies on the findExecutable fix)
+    // (handleType is unchanged)
     private static void handleType(List<String> tokens) {
         if (tokens.size() <= 1) {
             return; // 'type' with no args does nothing
@@ -300,8 +335,7 @@ public class Main {
         }
     }
 
-    // ✅ *** CHANGED METHOD ***
-    // This now uses getAbsolutePath() to avoid resolving symlinks
+    // (findExecutable is unchanged)
     private static String findExecutable(String commandName) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null || pathEnv.isEmpty()) {
@@ -312,18 +346,15 @@ public class Main {
         for (String dir : directories) {
             File file = new File(dir, commandName);
 
-            // Check if the file exists and is executable
             if (file.exists() && file.isFile() && file.canExecute()) {
                 try {
-                    // Use getAbsolutePath() to avoid resolving symlinks
-                    // (e.g., /bin/cat -> /bin/coreutils)
                     return file.getAbsolutePath();
                 } catch (SecurityException e) {
-                    // Ignore paths we can't access
+                    // Ignore
                 }
             }
         }
 
-        return null; // Not found in any PATH directory
+        return null; // Not found
     }
 }
