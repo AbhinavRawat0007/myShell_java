@@ -5,6 +5,19 @@ public class Main {
 
     private static File currentDirectory = new File(System.getProperty("user.dir"));
 
+    // ✅ 1. Add this helper method
+    /**
+     * Gets the home directory path. Prefers the HOME environment variable
+     * (as used by test runners) and falls back to the Java system property.
+     */
+    private static String getHomeDirectory() {
+        String home = System.getenv("HOME");
+        if (home != null && !home.isEmpty()) {
+            return home;
+        }
+        return System.getProperty("user.home");
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -42,7 +55,6 @@ public class Main {
                 return;
             }
 
-            // ✅ 1. Add 'pwd' as a builtin command
             if (cmd.equals("pwd")) {
                 handlePwd(tokens);
                 return;
@@ -60,6 +72,7 @@ public class Main {
         }
     }
 
+    // (Unchanged)
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String[] parts = inputLine.split(">");
         if (parts.length < 2)
@@ -97,6 +110,7 @@ public class Main {
         process.waitFor();
     }
 
+    // (Unchanged)
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
         pb.directory(currentDirectory);
@@ -105,12 +119,13 @@ public class Main {
         process.waitFor();
     }
 
+    // (Unchanged)
     private static void handleEcho(List<String> tokens) {
         String message = reconstructEchoMessage(tokens);
         System.out.println(message);
     }
 
-    // (Tokenizer is unchanged)
+    // (Unchanged)
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -180,7 +195,7 @@ public class Main {
         return tokens;
     }
 
-    // (reconstructEchoMessage is unchanged)
+    // (Unchanged)
     private static String reconstructEchoMessage(List<String> tokens) {
         if (tokens.size() <= 1)
             return "";
@@ -196,7 +211,7 @@ public class Main {
     }
 
     // ✅ 2. *** CHANGED METHOD ***
-    // This method now handles tilde expansion
+    // This method now uses getHomeDirectory()
     private static void handleCd(List<String> tokens) {
         if (tokens.size() > 2) {
             System.out.println("cd: too many arguments");
@@ -205,22 +220,23 @@ public class Main {
 
         String originalPath;
         String targetPath;
+        String homeDir = getHomeDirectory(); // ✅ Get home dir from helper
 
         if (tokens.size() == 1) {
             // Handles "cd" (no args) -> go home
-            targetPath = System.getProperty("user.home");
-            originalPath = "~"; // For error reporting
+            targetPath = homeDir; // ✅ Use correct home dir
+            originalPath = "~";
         } else {
             targetPath = tokens.get(1);
-            originalPath = targetPath; // Save original for errors
+            originalPath = targetPath;
         }
 
-        // ✅ Handle tilde expansion
+        // Handle tilde expansion
         if (targetPath.equals("~")) {
-            targetPath = System.getProperty("user.home");
+            targetPath = homeDir; // ✅ Use correct home dir
         } else if (targetPath.startsWith("~/")) {
             // Handles "cd ~/Documents"
-            targetPath = System.getProperty("user.home") + targetPath.substring(1);
+            targetPath = homeDir + targetPath.substring(1); // ✅ Use correct home dir
         }
 
         File newDir;
@@ -233,7 +249,6 @@ public class Main {
         }
 
         try {
-            // Use getCanonicalFile to resolve ".." and "." paths correctly
             newDir = newDir.getCanonicalFile();
 
             if (!newDir.exists()) {
@@ -241,7 +256,6 @@ public class Main {
             } else if (!newDir.isDirectory()) {
                 System.out.println("cd: " + originalPath + ": Not a directory");
             } else {
-                // Success: Update the shell's current directory state
                 currentDirectory = newDir;
             }
         } catch (IOException e) {
@@ -249,14 +263,13 @@ public class Main {
         }
     }
 
-    // ✅ 3. Add this new method to handle the 'pwd' command
+    // (Unchanged)
     private static void handlePwd(List<String> tokens) {
         if (tokens.size() > 1) {
             System.out.println("pwd: too many arguments");
             return;
         }
         try {
-            // Print the canonical path of our tracked directory
             System.out.println(currentDirectory.getCanonicalPath());
         } catch (IOException e) {
             System.out.println("pwd: error resolving current path: " + e.getMessage());
