@@ -1,60 +1,51 @@
 import java.io.File;
-import java.util.Arrays;
-import java.util.Objects;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Scanner;
+import java.util.Set;
 
 public class Main {
   public static void main(String[] args) throws Exception {
-    Scanner scanner = new Scanner(System.in);
 
-    boolean b = true;
-    while (b) {
+    Set<String> commands = Set.of("echo", "exit", "type");
+    String input, typeSubstring;
+    while (true) {
       System.out.print("$ ");
-      String input = scanner.nextLine();
-
-      String[] words = input.split(" ");
-      String command = words[0];
-      String[] rest = Arrays.copyOfRange(words, 1, words.length);
-
-      String result = String.join(" ", rest);
-
-      if (Objects.equals(command, "exit")) {
-        b = false;
-      } else if (Objects.equals(command, "echo")) {
-        System.out.println(result);
-      } else if (command.equals("type")) {
-        System.out.println(type(result));
+      Scanner scanner = new Scanner(System.in);
+      input = scanner.nextLine();
+      if (input.startsWith("echo")) {
+        System.out.println(input.substring(5));
+      } else if (input.startsWith("type")) {
+        typeSubstring = input.substring(5);
+        if (commands.contains(typeSubstring)) {
+          System.out.printf("%s is a shell builtin%n", typeSubstring);
+        } else {
+          String path = getPath(typeSubstring);
+          if (path != null) {
+            System.out.println(typeSubstring + " is " + path);
+          } else {
+            System.out.println(typeSubstring + ": not found");
+          }
+        }
+      } else if ((getPath(input.split(" ")[0]) != null)) {
+        Process process = Runtime.getRuntime().exec(input.split(" "));
+        process.getInputStream().transferTo(System.out);
+      } else if (input.equals("exit 0")) {
+        break;
       } else {
         System.out.println(input + ": command not found");
       }
     }
-
-    scanner.close();
   }
 
-  public static String type(String command) {
-    String[] builtins = { "exit", "echo", "type" };
-    String pathVar = System.getenv("PATH");
-    String[] paths = pathVar.split(":");
-
-    // 1️⃣ Check for builtins
-    for (String builtin : builtins) {
-      if (Objects.equals(builtin, command)) {
-        return command + " is a shell builtin";
+  private static String getPath(String parameter) {
+    String[] pathList = System.getenv("PATH").split(File.pathSeparator);
+    for (String path : pathList) {
+      Path fullPath = Path.of(path, parameter);
+      if (Files.isRegularFile(fullPath)) {
+        return fullPath.toString();
       }
     }
-
-    // 2️⃣ Search PATH from left to right
-    for (String dir : paths) {
-      File file = new File(dir, command);
-      // Must exist and have execute permission
-      if (file.exists() && file.canExecute()) {
-        return command + " is " + file.getAbsolutePath();
-      }
-    }
-
-    // 3️⃣ Not found
-    return command + ": not found";
+    return null;
   }
-
 }
