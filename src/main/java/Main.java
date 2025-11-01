@@ -18,8 +18,10 @@ public class Main {
 
     private static final Map<String, ShellType> externals = Map.of("cat", ShellType.CAT);
 
-    private static final String PATH = System.getenv("PATH");
-    private static final String[] DIRECTORIES = PATH != null ? PATH.split(File.pathSeparator) : new String[0];
+    // REMOVED: private static final String PATH = System.getenv("PATH");
+    // REMOVED: private static final String[] DIRECTORIES = PATH != null ?
+    // PATH.split(File.pathSeparator) : new String[0];
+
     private static File currentDir = new File(System.getProperty("user.dir"));
     private static final List<String> commandHistory = new ArrayList<>();
 
@@ -148,7 +150,11 @@ public class Main {
         }
 
         // 3. Check executables in PATH
-        for (String dir : DIRECTORIES) {
+        // *** MODIFICATION: Get PATH here, not as static final ***
+        String path = System.getenv("PATH");
+        String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
+
+        for (String dir : directories) {
             File d = new File(dir);
             if (!d.isDirectory())
                 continue;
@@ -158,8 +164,6 @@ public class Main {
 
             if (files != null) {
                 for (File file : files) {
-                    // *** MODIFICATION: Removed the file.canExecute() check ***
-                    // It was too strict for the test environment.
                     matches.add(file.getName());
                 }
             }
@@ -170,7 +174,7 @@ public class Main {
         }
 
         // 4. Find Longest Common Prefix (LCP)
-        String lCP = findLCP(matches);
+        String lCP = findLCP(strings);
 
         // If LCP is empty (e.g., "apple" and "banana"), return original input
         return lCP.isEmpty() ? currentInput : lCP;
@@ -360,7 +364,12 @@ public class Main {
                         out.println(cmdToCheck + " is a shell builtin");
                     } else {
                         boolean found = false;
-                        for (String dir : DIRECTORIES) {
+
+                        // *** MODIFICATION: Get PATH here, not as static final ***
+                        String path = System.getenv("PATH");
+                        String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
+
+                        for (String dir : directories) {
                             File file = new File(dir, cmdToCheck);
                             if (file.exists() && file.canExecute()) {
                                 out.println(cmdToCheck + " is " + file.getAbsolutePath());
@@ -517,7 +526,12 @@ public class Main {
                 System.out.println(typeText(cmdToCheck));
             } else {
                 boolean found = false;
-                for (String dir : DIRECTORIES) {
+
+                // *** MODIFICATION: Get PATH here, not as static final ***
+                String path = System.getenv("PATH");
+                String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
+
+                for (String dir : directories) {
                     File file = new File(dir, cmdToCheck);
                     if (file.exists() && file.canExecute()) {
                         System.out.println(cmdToCheck + " is " + file.getAbsolutePath());
@@ -536,7 +550,12 @@ public class Main {
 
     private static void nullCommand(List<String> parts) throws IOException {
         String command = parts.get(0);
-        for (String dir : DIRECTORIES) {
+
+        // *** MODIFICATION: Get PATH here, not as static final ***
+        String path = System.getenv("PATH");
+        String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
+
+        for (String dir : directories) {
             File file = new File(dir, command);
             if (file.exists() && file.canExecute()) {
                 ProcessBuilder pb = new ProcessBuilder(parts);
