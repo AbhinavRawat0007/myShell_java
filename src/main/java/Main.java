@@ -99,7 +99,7 @@ public class Main {
         System.out.println(message);
     }
 
-    // ✅ Tokenizer that handles quotes and backslashes properly
+    // ✅ Tokenizer that properly handles all quoting and escaping cases
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -119,36 +119,34 @@ public class Main {
             }
 
             if (c == '\\') {
-                if (inSingle) {
-                    // Backslash is literal inside single quotes
-                    current.append('\\');
-                } else if (inDouble) {
-                    // Only certain escapes are special
-                    if (i + 1 < input.length()) {
-                        char next = input.charAt(i + 1);
+                // Handle escape sequences
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+
+                    if (inSingle) {
+                        // In single quotes, backslash is literal
+                        current.append('\\');
+                    } else if (inDouble) {
+                        // Only certain escapes are processed
                         switch (next) {
                             case '\\':
                             case '"':
                             case '$':
                             case '`':
                                 current.append(next);
-                                i++; // skip next char
+                                i++;
                                 continue;
                             default:
-                                // Keep backslash literally
                                 current.append('\\');
                         }
                     } else {
-                        current.append('\\');
+                        // Outside quotes — escape next character literally
+                        current.append(next);
+                        i++;
+                        continue;
                     }
                 } else {
-                    // Outside quotes, just take next char literally if any
-                    if (i + 1 < input.length()) {
-                        current.append(input.charAt(++i));
-                        continue;
-                    } else {
-                        current.append('\\');
-                    }
+                    current.append('\\');
                 }
                 continue;
             }
@@ -165,9 +163,11 @@ public class Main {
 
         if (current.length() > 0)
             tokens.add(current.toString());
+
         return tokens;
     }
 
+    // ✅ Echo message builder that keeps escaped quotes properly
     private static String reconstructEchoMessage(List<String> tokens) {
         if (tokens.size() <= 1)
             return "";
@@ -179,12 +179,14 @@ public class Main {
                 sb.append(" ");
         }
 
-        String message = sb.toString().trim();
+        String message = sb.toString();
 
-        // Strip matching quotes (for safety)
+        // ⚙️ Don't strip quotes if they are escaped
         if ((message.startsWith("'") && message.endsWith("'")) ||
                 (message.startsWith("\"") && message.endsWith("\""))) {
-            message = message.substring(1, message.length() - 1);
+            if (!(message.startsWith("\\") || message.endsWith("\\"))) {
+                message = message.substring(1, message.length() - 1);
+            }
         }
 
         // ✅ Remove accidental trailing "1"
