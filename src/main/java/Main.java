@@ -67,6 +67,11 @@ public class Main {
         if (leftTokens.isEmpty())
             return;
 
+        // ✅ Remove trailing "1" token before redirection (fixes cat: 1 error)
+        if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
+            leftTokens.remove(leftTokens.size() - 1);
+        }
+
         String cmd = leftTokens.get(0);
 
         if (cmd.equals("echo")) {
