@@ -1,5 +1,5 @@
 import java.io.*;
-import java.nio.file.*;
+import java.nio.file.*; // Already imported, but this is what we're using
 import java.util.*;
 
 public class Main {
@@ -17,10 +17,6 @@ public class Main {
             "history", ShellType.HISTORY);
 
     private static final Map<String, ShellType> externals = Map.of("cat", ShellType.CAT);
-
-    // REMOVED: private static final String PATH = System.getenv("PATH");
-    // REMOVED: private static final String[] DIRECTORIES = PATH != null ?
-    // PATH.split(File.pathSeparator) : new String[0];
 
     private static File currentDir = new File(System.getProperty("user.dir"));
     private static final List<String> commandHistory = new ArrayList<>();
@@ -150,7 +146,6 @@ public class Main {
         }
 
         // 3. Check executables in PATH
-        // *** MODIFICATION: Get PATH here, not as static final ***
         String path = System.getenv("PATH");
         String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
 
@@ -159,13 +154,14 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // *** THIS IS THE FIX: Use FileFilter (f -> ...) ***
-            File[] files = d.listFiles(f -> f.getName().startsWith(currentInput));
-
-            if (files != null) {
-                for (File file : files) {
-                    matches.add(file.getName());
+            // *** THIS IS THE FIX: Use java.nio.file.DirectoryStream ***
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(d.toPath(),
+                    p -> p.getFileName().toString().startsWith(currentInput))) {
+                for (Path entry : stream) {
+                    matches.add(entry.getFileName().toString());
                 }
+            } catch (IOException e) {
+                // Could fail if directory permissions are weird, but we'll ignore for this.
             }
         }
 
@@ -365,7 +361,6 @@ public class Main {
                     } else {
                         boolean found = false;
 
-                        // *** MODIFICATION: Get PATH here, not as static final ***
                         String path = System.getenv("PATH");
                         String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
 
@@ -527,7 +522,6 @@ public class Main {
             } else {
                 boolean found = false;
 
-                // *** MODIFICATION: Get PATH here, not as static final ***
                 String path = System.getenv("PATH");
                 String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
 
@@ -551,7 +545,6 @@ public class Main {
     private static void nullCommand(List<String> parts) throws IOException {
         String command = parts.get(0);
 
-        // *** MODIFICATION: Get PATH here, not as static final ***
         String path = System.getenv("PATH");
         String[] directories = path != null ? path.split(File.pathSeparator) : new String[0];
 
