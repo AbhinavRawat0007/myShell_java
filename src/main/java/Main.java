@@ -19,6 +19,7 @@ public class Main {
                 BufferedReader in = new BufferedReader(inputStreamReader)) {
             StringBuilder sb = new StringBuilder();
             while (true) {
+                boolean firstTab = false;
                 sb.setLength(0);
                 while (true) {
                     int ch = in.read();
@@ -40,12 +41,22 @@ public class Main {
                             sb.append("t ");
                             System.out.print("t ");
                         } else {
-                            String fileName = fileOnTab(str);
-                            if (fileName == null) {
-                                System.out.print((char) 7);
-                            } else {
-                                System.out.print(fileName.substring(str.length()) + " ");
+                            List<String> files = fileOnTab(str);
+                            if (files.size() == 1) {
+                                sb.append(files.get(0).substring(str.length()) + " ");
+                                System.out.print(files.get(0).substring(str.length()) + " ");
+                                continue;
                             }
+                            if (!firstTab) {
+                                firstTab = true;
+                                System.out.println((char) 7);
+                                continue;
+                            }
+                            for (String file : files) {
+                                System.out.print(file + "  ");
+                            }
+                            System.out.println();
+                            System.out.print("$ " + sb.toString());
                         }
                     } else if (ch == '\r' || ch == '\n') {
                         System.out.println();
@@ -429,7 +440,8 @@ public class Main {
         return s;
     }
 
-    static String fileOnTab(String str) {
+    static List<String> fileOnTab(String str) {
+        List<String> files = new ArrayList<>();
         String path = System.getenv("PATH");
         if (path == null || path.isEmpty())
             return null;
@@ -442,13 +454,12 @@ public class Main {
             File[] matches = d.listFiles(f -> f.isFile() && f.getName().startsWith(str) && f.canExecute());
             if (matches == null || matches.length == 0)
                 continue;
-            Arrays.sort(
-                    matches,
-                    Comparator.comparingInt((File f) -> f.getName().equals(str) ? 0 : 1)
-                            .thenComparing(File::getName));
-            return matches[0].getName();
+            for (File file : matches) {
+                files.add(file.getName());
+            }
         }
-        return null;
+        Collections.sort(files);
+        return files;
     }
 
     static String resolveOnPath(String name) {
