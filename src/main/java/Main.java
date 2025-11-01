@@ -1,5 +1,6 @@
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.util.*;
 
 public class Main {
@@ -23,32 +24,56 @@ public class Main {
             String[] parts = partsList.toArray(new String[0]);
             String command = parts[0];
 
+            // ✅ Handle output redirection (>)
+            String outputFile = null;
+            List<String> cleanArgs = new ArrayList<>();
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].equals(">")) {
+                    if (i + 1 < parts.length) {
+                        outputFile = parts[i + 1];
+                        i++; // skip filename
+                    }
+                } else {
+                    cleanArgs.add(parts[i]);
+                }
+            }
+            parts = cleanArgs.toArray(new String[0]);
+
+            if (parts.length == 0) {
+                System.out.print("$ ");
+                continue;
+            }
+
+            command = parts[0];
+
+            // Builtin commands
             if (builtinCommands.contains(command)) {
                 switch (command) {
                     case "exit":
                         System.exit(0);
                         break;
                     case "echo":
-                        handleEcho(parts);
+                        handleEcho(parts, outputFile);
                         break;
                     case "pwd":
-                        System.out.println(currentDir.getAbsolutePath());
+                        handleOutput(currentDir.getAbsolutePath(), outputFile);
                         break;
                     case "type":
-                        handleType(parts);
+                        handleType(parts, outputFile);
                         break;
                     case "cd":
                         handleCd(parts);
                         break;
                 }
             } else {
-                handleExternalCommand(parts);
+                handleExternalCommand(parts, outputFile);
             }
 
             System.out.print("$ ");
         }
     }
 
+    // Parse input respecting quotes
     public static List<String> parseInput(String input) {
         List<String> parts = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -83,51 +108,49 @@ public class Main {
         return parts;
     }
 
-    public static void handleEcho(String[] parts) {
+    public static void handleEcho(String[] parts, String outputFile) {
+        String output = "";
         if (parts.length > 1) {
-            System.out.println(String.join(" ", Arrays.copyOfRange(parts, 1, parts.length)));
-        } else {
-            System.out.println();
+            output = String.join(" ", Arrays.copyOfRange(parts, 1, parts.length));
         }
+        handleOutput(output, outputFile);
     }
 
-    // ✅ FIXED handleType(): reversed PATH search order
-    public static void handleType(String[] parts) {
+    public static void handleType(String[] parts, String outputFile) {
         if (parts.length < 2) {
-            System.out.println("type: missing operand");
+            handleOutput("type: missing operand", outputFile);
             return;
         }
 
         String com = parts[1];
         if (builtinCommands.contains(com)) {
-            System.out.println(com + " is a shell builtin");
+            handleOutput(com + " is a shell builtin", outputFile);
             return;
         }
 
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null || pathEnv.isEmpty()) {
-            System.out.println(com + ": not found");
+            handleOutput(com + ": not found", outputFile);
             return;
         }
 
         String[] dirs = pathEnv.split(File.pathSeparator);
-        // ✅ Search from last to first (reverse order)
         for (int i = dirs.length - 1; i >= 0; i--) {
             File file = new File(dirs[i], com);
             if (file.exists() && file.canExecute()) {
-                System.out.println(com + " is " + file.getAbsolutePath());
+                handleOutput(com + " is " + file.getAbsolutePath(), outputFile);
                 return;
             }
         }
 
-        System.out.println(com + ": not found");
+        handleOutput(com + ": not found", outputFile);
     }
 
-    public static void handleExternalCommand(String[] parts) {
+    public static void handleExternalCommand(String[] parts, String outputFile) {
         String command = parts[0];
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null || pathEnv.isEmpty()) {
-            System.out.println(command + ": command not found");
+            handleOutput(command + ": command not found", outputFile);
             return;
         }
 
@@ -137,17 +160,21 @@ public class Main {
                 try {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.directory(currentDir);
-                    pb.inheritIO();
+                    if (outputFile != null) {
+                        pb.redirectOutput(new File(outputFile));
+                    } else {
+                        pb.inheritIO();
+                    }
                     Process p = pb.start();
                     p.waitFor();
                     return;
                 } catch (IOException | InterruptedException e) {
-                    System.out.println("Error running command: " + e.getMessage());
+                    handleOutput("Error running command: " + e.getMessage(), outputFile);
                     return;
                 }
             }
         }
-        System.out.println(command + ": command not found");
+        handleOutput(command + ": command not found", outputFile);
     }
 
     public static void handleCd(String[] parts) {
@@ -181,6 +208,19 @@ public class Main {
             currentDir = newDir;
         } else {
             System.out.println("cd: " + target + ": No such file or directory");
+        }
+    }
+
+    // ✅ Helper for output redirection
+    private static void handleOutput(String text, String outputFile) {
+        if (outputFile == null) {
+            System.out.println(text);
+        } else {
+            try (PrintStream ps = new PrintStream(new File(outputFile))) {
+                ps.println(text);
+            } catch (IOException e) {
+                System.out.println("Error writing to file: " + e.getMessage());
+            }
         }
     }
 }
