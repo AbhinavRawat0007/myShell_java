@@ -3,6 +3,9 @@ import java.util.*;
 
 public class Main {
 
+    // ✅ 1. Add this field to track the current working directory
+    private static File currentDirectory = new File(System.getProperty("user.dir"));
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -34,6 +37,13 @@ public class Main {
                 return;
 
             String cmd = tokens.get(0);
+
+            // ✅ 2. Add this check for the 'cd' builtin
+            if (cmd.equals("cd")) {
+                handleCd(tokens);
+                return;
+            }
+
             if (cmd.equals("echo")) {
                 handleEcho(tokens);
                 return;
@@ -42,11 +52,12 @@ public class Main {
             runExternal(tokens);
 
         } catch (Exception e) {
+            // The error you saw came from here
             System.out.println("Error: " + e.getMessage());
         }
     }
 
-    // ✅ Handles output redirection (both > and 1>)
+    // ✅ 4. Update handleRedirection
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String[] parts = inputLine.split(">");
         if (parts.length < 2)
@@ -55,7 +66,6 @@ public class Main {
         String left = parts[0].trim();
         String right = parts[1].trim();
 
-        // Remove optional "1" prefix (like 1> file)
         if (right.startsWith("1")) {
             right = right.substring(1).trim();
         }
@@ -65,41 +75,41 @@ public class Main {
         if (leftTokens.isEmpty())
             return;
 
-        // ✅ Remove trailing "1" token (fix "Hello Alice 1")
         if (leftTokens.size() > 1 && leftTokens.get(leftTokens.size() - 1).equals("1")) {
             leftTokens.remove(leftTokens.size() - 1);
         }
 
-        // handle built-in echo separately
         if (leftTokens.get(0).equals("echo")) {
-            String message = reconstructEchoMessage(leftTokens); // Uses the corrected method
+            String message = reconstructEchoMessage(leftTokens);
             try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                 pw.println(message);
             }
             return;
         }
 
-        // external command redirection
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
+        pb.directory(currentDirectory); // ✅ Set working directory for new process
         pb.redirectOutput(outFile);
         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process process = pb.start();
         process.waitFor();
     }
 
+    // ✅ 4. Update runExternal
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
+        pb.directory(currentDirectory); // ✅ Set working directory for new process
         pb.inheritIO();
         Process process = pb.start();
         process.waitFor();
     }
 
     private static void handleEcho(List<String> tokens) {
-        String message = reconstructEchoMessage(tokens); // Uses the corrected method
+        String message = reconstructEchoMessage(tokens);
         System.out.println(message);
     }
 
-    // ✅ Tokenizer that properly handles all quoting and escaping cases
+    // (Tokenizer is unchanged)
     private static List<String> tokenize(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -119,15 +129,12 @@ public class Main {
             }
 
             if (c == '\\') {
-                // Handle escape sequences
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
 
                     if (inSingle) {
-                        // Inside single quotes → literal backslash
                         current.append('\\');
                     } else if (inDouble) {
-                        // Inside double quotes → handle standard escapes
                         switch (next) {
                             case '\\':
                             case '"':
@@ -140,7 +147,6 @@ public class Main {
                                 current.append('\\');
                         }
                     } else {
-                        // ✅ Outside quotes — special handling for Stage #YT5
                         if (next == '\'' || next == '"' || next == ' ' || next == '\\') {
                             current.append(next);
                             i++;
@@ -173,14 +179,11 @@ public class Main {
         return tokens;
     }
 
-    // ✅ *** CHANGED METHOD ***
-    // This method now correctly joins the tokens without stripping quotes.
+    // (reconstructEchoMessage is unchanged)
     private static String reconstructEchoMessage(List<String> tokens) {
         if (tokens.size() <= 1)
             return "";
 
-        // The tokenizer has already handled all quoting and escapes.
-        // `echo` just needs to print the resulting arguments separated by a space.
         StringBuilder sb = new StringBuilder();
         for (int i = 1; i < tokens.size(); i++) {
             sb.append(tokens.get(i));
@@ -189,5 +192,47 @@ public class Main {
         }
 
         return sb.toString();
+    }
+
+    // ✅ 3. Add this new method to handle the 'cd' command
+    private static void handleCd(List<String> tokens) {
+        if (tokens.size() > 2) {
+            System.out.println("cd: too many arguments");
+            return;
+        }
+
+        String targetPath;
+        if (tokens.size() == 1) {
+            // This handles "cd" with no arguments (Stage #GP4)
+            targetPath = System.getProperty("user.home");
+        } else {
+            // This handles "cd /path/to/dir"
+            targetPath = tokens.get(1);
+        }
+
+        File newDir;
+        if (targetPath.startsWith("/")) {
+            // Absolute path
+            newDir = new File(targetPath);
+        } else {
+            // Relative path
+            newDir = new File(currentDirectory, targetPath);
+        }
+
+        try {
+            // Use getCanonicalFile to resolve ".." and "." paths correctly
+            newDir = newDir.getCanonicalFile();
+
+            if (!newDir.exists()) {
+                System.out.println("cd: " + targetPath + ": No such file or directory");
+            } else if (!newDir.isDirectory()) {
+                System.out.println("cd: " + targetPath + ": Not a directory");
+            } else {
+                // Success: Update the shell's current directory state
+                currentDirectory = newDir;
+            }
+        } catch (IOException e) {
+            System.out.println("cd: " + targetPath + ": Error resolving path");
+        }
     }
 }
