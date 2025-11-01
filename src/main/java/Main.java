@@ -24,49 +24,174 @@ public class Main {
     private static final List<String> commandHistory = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
+        StringBuilder lineBuffer = new StringBuilder();
         boolean exit = false;
-        Scanner scanner = new Scanner(System.in);
+
+        // We can't use Scanner.nextLine() for tab-completion.
+        // We must read character by character.
 
         while (!exit) {
             System.out.print("$ ");
-            String input = scanner.nextLine().trim();
-            if (input.isEmpty())
-                continue;
+            lineBuffer.setLength(0); // Clear buffer for new command
 
-            // Add command to history
-            commandHistory.add(input);
+            while (true) {
+                int c = System.in.read();
 
-            // Check for pipeline
-            if (input.contains(" | ")) {
-                executePipeline(input);
-                continue;
-            }
-
-            List<String> parts = parseInput(input);
-            if (parts.isEmpty())
-                continue;
-
-            String command = parts.get(0);
-            String[] arguments = parts.subList(1, parts.size()).toArray(new String[0]);
-
-            if (externals.containsKey(command)) {
-                switch (externals.getOrDefault(command, ShellType.NONE)) {
-                    case CAT -> cat(arguments);
-                    default -> nullCommand(parts);
+                if (c == -1) { // End of stream
+                    exit = true;
+                    break;
                 }
-            } else {
-                switch (builtins.getOrDefault(command, ShellType.NONE)) {
-                    case EXIT -> exit = true;
-                    case ECHO -> echo(arguments);
-                    case TYPE -> type(arguments);
-                    case PWD -> pwd();
-                    case CD -> cd(arguments);
-                    case HISTORY -> history();
-                    default -> nullCommand(parts);
+
+                char ch = (char) c;
+
+                if (ch == '\n') { // Enter key
+                    System.out.println(); // Move to the next line
+                    String input = lineBuffer.toString().trim();
+                    if (input.isEmpty()) {
+                        break; // Empty line, show new prompt
+                    }
+
+                    // Add command to history
+                    commandHistory.add(input);
+
+                    // --- Start of original processing logic ---
+                    if (input.contains(" | ")) {
+                        executePipeline(input);
+                    } else {
+                        List<String> parts = parseInput(input);
+                        if (parts.isEmpty()) {
+                            break;
+                        }
+
+                        String command = parts.get(0);
+                        String[] arguments = parts.subList(1, parts.size()).toArray(new String[0]);
+
+                        if (externals.containsKey(command)) {
+                            switch (externals.getOrDefault(command, ShellType.NONE)) {
+                                case CAT -> cat(arguments);
+                                default -> nullCommand(parts);
+                            }
+                        } else {
+                            switch (builtins.getOrDefault(command, ShellType.NONE)) {
+                                case EXIT -> exit = true;
+                                case ECHO -> echo(arguments);
+                                case TYPE -> type(arguments);
+                                case PWD -> pwd();
+                                case CD -> cd(arguments);
+                                case HISTORY -> history();
+                                default -> nullCommand(parts);
+                            }
+                        }
+                    }
+                    // --- End of original processing logic ---
+
+                    break; // Command processed, break to show new prompt
+
+                } else if (ch == '\t') { // Tab key
+                    // --- NEW AUTO-COMPLETION LOGIC ---
+                    String currentInput = lineBuffer.toString();
+
+                    // Simple case: autocomplete the first command.
+                    // A real shell would parse tokens.
+                    String completed = handleAutoComplete(currentInput);
+
+                    // Redraw the line: \r (carriage return) + prompt + completed line
+                    System.out.print("\r$ " + completed);
+
+                    // Update the buffer to match
+                    lineBuffer.setLength(0);
+                    lineBuffer.append(completed);
+
+                } else if (c == 127) { // Backspace (ASCII)
+                    if (lineBuffer.length() > 0) {
+                        lineBuffer.deleteCharAt(lineBuffer.length() - 1);
+                        // Erase character on screen: Backspace, Space, Backspace
+                        System.out.print("\b \b");
+                    }
+                } else { // Regular character
+                    lineBuffer.append(ch);
+                    System.out.print(ch); // Echo the character back
+                }
+            } // end inner loop
+        } // end outer loop
+    }
+
+    /**
+     * Handles tab-completion logic.
+     * * @param currentInput The text currently typed by the user.
+     * 
+     * @return The auto-completed string (based on LCP).
+     */
+    private static String handleAutoComplete(String currentInput) {
+        if (currentInput.isEmpty()) {
+            return currentInput;
+        }
+
+        List<String> matches = new ArrayList<>();
+
+        // 1. Check built-ins
+        for (String builtin : builtins.keySet()) {
+            if (builtin.startsWith(currentInput)) {
+                matches.add(builtin);
+            }
+        }
+
+        // 2. Check 'externals' (like cat)
+        for (String external : externals.keySet()) {
+            if (external.startsWith(currentInput)) {
+                matches.add(external);
+            }
+        }
+
+        // 3. Check executables in PATH
+        for (String dir : DIRECTORIES) {
+            File d = new File(dir);
+            if (!d.isDirectory())
+                continue;
+
+            // Find files that start with the input and are executable
+            File[] files = d.listFiles((f, name) -> name.startsWith(currentInput) && f.canExecute());
+            if (files != null) {
+                for (File file : files) {
+                    matches.add(file.getName());
                 }
             }
         }
-        scanner.close();
+
+        if (matches.isEmpty()) {
+            return currentInput; // No completion
+        }
+
+        // 4. Find Longest Common Prefix (LCP)
+        String lcp = findLCP(matches);
+
+        // If LCP is empty (e.g., no common prefix), return original input
+        return lcp.isEmpty() ? currentInput : lcp;
+    }
+
+    /**
+     * Finds the Longest Common Prefix (LCP) among a list of strings.
+     * * @param strings The list of strings to search.
+     * 
+     * @return The LCP.
+     */
+    private static String findLCP(List<String> strings) {
+        if (strings.isEmpty()) {
+            return "";
+        }
+
+        String first = strings.get(0);
+        for (int i = 0; i < first.length(); i++) {
+            char c = first.charAt(i);
+            for (int j = 1; j < strings.size(); j++) {
+                if (i >= strings.get(j).length() || strings.get(j).charAt(i) != c) {
+                    // Mismatch found
+                    return first.substring(0, i);
+                }
+            }
+        }
+        // All strings are identical (or only one string)
+        return first;
     }
 
     private static void executePipeline(String input) throws IOException, InterruptedException {
