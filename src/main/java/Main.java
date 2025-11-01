@@ -3,7 +3,6 @@ import java.util.*;
 
 public class Main {
 
-    // ✅ 1. Add this field to track the current working directory
     private static File currentDirectory = new File(System.getProperty("user.dir"));
 
     public static void main(String[] args) throws Exception {
@@ -38,9 +37,14 @@ public class Main {
 
             String cmd = tokens.get(0);
 
-            // ✅ 2. Add this check for the 'cd' builtin
             if (cmd.equals("cd")) {
-                handleCd(tokens);
+                handleCd(tokens); // Uses the updated method
+                return;
+            }
+
+            // ✅ 1. Add 'pwd' as a builtin command
+            if (cmd.equals("pwd")) {
+                handlePwd(tokens);
                 return;
             }
 
@@ -52,12 +56,10 @@ public class Main {
             runExternal(tokens);
 
         } catch (Exception e) {
-            // The error you saw came from here
             System.out.println("Error: " + e.getMessage());
         }
     }
 
-    // ✅ 4. Update handleRedirection
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String[] parts = inputLine.split(">");
         if (parts.length < 2)
@@ -88,17 +90,16 @@ public class Main {
         }
 
         ProcessBuilder pb = new ProcessBuilder(leftTokens);
-        pb.directory(currentDirectory); // ✅ Set working directory for new process
+        pb.directory(currentDirectory);
         pb.redirectOutput(outFile);
         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process process = pb.start();
         process.waitFor();
     }
 
-    // ✅ 4. Update runExternal
     private static void runExternal(List<String> tokens) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(tokens);
-        pb.directory(currentDirectory); // ✅ Set working directory for new process
+        pb.directory(currentDirectory);
         pb.inheritIO();
         Process process = pb.start();
         process.waitFor();
@@ -194,20 +195,32 @@ public class Main {
         return sb.toString();
     }
 
-    // ✅ 3. Add this new method to handle the 'cd' command
+    // ✅ 2. *** CHANGED METHOD ***
+    // This method now handles tilde expansion
     private static void handleCd(List<String> tokens) {
         if (tokens.size() > 2) {
             System.out.println("cd: too many arguments");
             return;
         }
 
+        String originalPath;
         String targetPath;
+
         if (tokens.size() == 1) {
-            // This handles "cd" with no arguments (Stage #GP4)
+            // Handles "cd" (no args) -> go home
             targetPath = System.getProperty("user.home");
+            originalPath = "~"; // For error reporting
         } else {
-            // This handles "cd /path/to/dir"
             targetPath = tokens.get(1);
+            originalPath = targetPath; // Save original for errors
+        }
+
+        // ✅ Handle tilde expansion
+        if (targetPath.equals("~")) {
+            targetPath = System.getProperty("user.home");
+        } else if (targetPath.startsWith("~/")) {
+            // Handles "cd ~/Documents"
+            targetPath = System.getProperty("user.home") + targetPath.substring(1);
         }
 
         File newDir;
@@ -224,15 +237,29 @@ public class Main {
             newDir = newDir.getCanonicalFile();
 
             if (!newDir.exists()) {
-                System.out.println("cd: " + targetPath + ": No such file or directory");
+                System.out.println("cd: " + originalPath + ": No such file or directory");
             } else if (!newDir.isDirectory()) {
-                System.out.println("cd: " + targetPath + ": Not a directory");
+                System.out.println("cd: " + originalPath + ": Not a directory");
             } else {
                 // Success: Update the shell's current directory state
                 currentDirectory = newDir;
             }
         } catch (IOException e) {
-            System.out.println("cd: " + targetPath + ": Error resolving path");
+            System.out.println("cd: " + originalPath + ": Error resolving path");
+        }
+    }
+
+    // ✅ 3. Add this new method to handle the 'pwd' command
+    private static void handlePwd(List<String> tokens) {
+        if (tokens.size() > 1) {
+            System.out.println("pwd: too many arguments");
+            return;
+        }
+        try {
+            // Print the canonical path of our tracked directory
+            System.out.println(currentDirectory.getCanonicalPath());
+        } catch (IOException e) {
+            System.out.println("pwd: error resolving current path: " + e.getMessage());
         }
     }
 }
