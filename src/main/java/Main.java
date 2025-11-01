@@ -19,7 +19,8 @@ public class Main {
                 continue;
             }
 
-            String[] parts = input.split(" ");
+            List<String> partsList = parseInput(input);
+            String[] parts = partsList.toArray(new String[0]);
             String command = parts[0];
 
             if (builtinCommands.contains(command)) {
@@ -46,6 +47,36 @@ public class Main {
 
             System.out.print("$ ");
         }
+    }
+
+    public static List<String> parseInput(String input) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuote = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuote = !inSingleQuote;
+                continue;
+            }
+
+            if (!inSingleQuote && Character.isWhitespace(c)) {
+                if (current.length() > 0) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            parts.add(current.toString());
+        }
+
+        return parts;
     }
 
     public static void handleEcho(String[] parts) {
