@@ -159,8 +159,8 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // Find files that start with the input
-            File[] files = d.listFiles((f, name) -> name.startsWith(currentInput));
+            // *** THIS IS THE FIX: Use FileFilter (f -> ...) ***
+            File[] files = d.listFiles(f -> f.getName().startsWith(currentInput));
 
             if (files != null) {
                 for (File file : files) {
