@@ -37,7 +37,7 @@ public class Main {
 
     private static void handleCommand(String inputLine) {
         try {
-            // This check correctly finds ">", "1>", and "2>"
+            // This check correctly finds ">", "1>", "2>", ">>", and "1>>"
             if (inputLine.contains(">")) {
                 handleRedirection(inputLine); // Uses the updated method
                 return;
@@ -77,13 +77,19 @@ public class Main {
     }
 
     // ✅ *** CHANGED METHOD ***
-    // This method now handles "2>", "1>", and ">"
+    // This method now handles ">>" and "1>>" for appending stdout
     private static void handleRedirection(String inputLine) throws IOException, InterruptedException {
         String operator;
         String[] parts;
 
-        // Must check for specific operators before the general one
-        if (inputLine.contains("2>")) {
+        // Check for 2-char operators first to avoid errors
+        if (inputLine.contains("1>>")) {
+            operator = "1>>";
+            parts = inputLine.split("1>>", 2);
+        } else if (inputLine.contains(">>")) {
+            operator = ">>";
+            parts = inputLine.split(">>", 2);
+        } else if (inputLine.contains("2>")) {
             operator = "2>";
             parts = inputLine.split("2>", 2);
         } else if (inputLine.contains("1>")) {
@@ -109,16 +115,20 @@ public class Main {
         // handle built-in echo
         if (cmd.equals("echo")) {
             String message = reconstructEchoMessage(leftTokens);
+
             if (operator.equals("2>")) {
-                // Test case: echo 'Maria file cannot be found' 2> file
-                // echo's output goes to stdout, NOT the file.
-                // The file is just created/emptied.
+                // Stderr redirect: echo's output goes to console, file is emptied
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                     // Write nothing
                 }
-                System.out.println(message); // Echo's output still goes to console
+                System.out.println(message);
+            } else if (operator.equals("1>>") || operator.equals(">>")) {
+                // ✅ Stdout append
+                try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile, true))) { // 'true' for append
+                    pw.println(message);
+                }
             } else {
-                // Redirecting stdout (">" or "1>")
+                // Stdout overwrite (">" or "1>")
                 try (PrintWriter pw = new PrintWriter(new FileOutputStream(outFile))) {
                     pw.println(message);
                 }
@@ -131,13 +141,15 @@ public class Main {
         pb.directory(currentDirectory);
 
         if (operator.equals("2>")) {
-            // Test case: ls nonexistent 2> file
-            // Redirect stderr to file, stdout to console
+            // Stderr overwrite
             pb.redirectError(outFile);
             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        } else if (operator.equals("1>>") || operator.equals(">>")) {
+            // ✅ Stdout append
+            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outFile));
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         } else {
-            // Test case: cat file1 file2 > file
-            // Redirect stdout (">" or "1>") to file, stderr to console
+            // Stdout overwrite (">" or "1>")
             pb.redirectOutput(outFile);
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
@@ -146,8 +158,6 @@ public class Main {
             Process process = pb.start();
             process.waitFor();
         } catch (IOException e) {
-            // Same as runExternal: throw the formatted error
-            // for handleCommand to catch and print.
             throw new IOException(leftTokens.get(0) + ": command not found");
         }
     }
