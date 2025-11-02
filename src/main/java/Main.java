@@ -255,6 +255,7 @@ final class Builtins {
                 err.flush();
                 return 1;
             }
+            // *** MODIFICATION 1: Add logic for 'history -w' in pipelines ***
             case "history": {
                 if (args.size() >= 2 && args.get(0).equals("-r")) {
                     // Handle history -r <file>
@@ -266,6 +267,20 @@ final class Builtins {
                                 commandHistory.add(line);
                             }
                         }
+                    } catch (IOException e) {
+                        String errorMsg = "history: " + e.getMessage() + "\n";
+                        err.write(errorMsg.getBytes());
+                        err.flush();
+                        return 1; // Return error
+                    }
+                } else if (args.size() >= 2 && args.get(0).equals("-w")) {
+                    // Handle history -w <file>
+                    String filepath = args.get(1);
+                    try {
+                        // Join all commands, add a trailing newline
+                        String content = String.join("\n", commandHistory) + "\n";
+                        Files.writeString(Path.of(filepath), content, StandardCharsets.UTF_8,
+                                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                     } catch (IOException e) {
                         String errorMsg = "history: " + e.getMessage() + "\n";
                         err.write(errorMsg.getBytes());
@@ -291,6 +306,7 @@ final class Builtins {
                 out.flush();
                 return 0;
             }
+            // *** END MODIFICATION 1 ***
             default: {
                 err.write((name + ": not a builtin\n").getBytes());
                 err.flush();
@@ -537,6 +553,7 @@ public class Main {
                 String input = sb.toString();
                 commands.add(input);
 
+                // *** MODIFICATION 2: Add logic for 'history -w' in main loop ***
                 if (input.startsWith("history")) {
                     List<String> parts = tokenizeArgs(input);
                     List<String> historyArgs = parts.subList(1, parts.size());
@@ -551,6 +568,17 @@ public class Main {
                                     commands.add(line);
                                 }
                             }
+                        } catch (IOException e) {
+                            System.out.println("history: " + e.getMessage());
+                        }
+                    } else if (historyArgs.size() >= 2 && historyArgs.get(0).equals("-w")) {
+                        // Handle history -w <file>
+                        String filepath = historyArgs.get(1);
+                        try {
+                            // The 'commands' list already includes the 'history -w' command.
+                            String content = String.join("\n", commands) + "\n";
+                            Files.writeString(Path.of(filepath), content, StandardCharsets.UTF_8,
+                                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
                         } catch (IOException e) {
                             System.out.println("history: " + e.getMessage());
                         }
@@ -573,6 +601,7 @@ public class Main {
                     System.out.print("$ ");
                     continue;
                 }
+                // *** END MODIFICATION 2 ***
 
                 if (splitPipeline(input).size() > 1) {
                     usePipe(input, sharedBuiltins);
