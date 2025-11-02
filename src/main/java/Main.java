@@ -141,12 +141,11 @@ final class BuiltinProc implements Proc {
 
 final class Builtins {
     private final List<String> commandHistory;
-    // *** MODIFICATION 1: Add state to track written commands ***
     private int historyCommandsWritten = 0;
 
     public Builtins(List<String> history) {
         this.commandHistory = history;
-        // this.historyCommandsWritten is initialized to 0
+        this.historyCommandsWritten = history.size();
     }
 
     static String find(String str) {
@@ -258,7 +257,6 @@ final class Builtins {
                 err.flush();
                 return 1;
             }
-            // *** MODIFICATION 2: Add logic for 'history -a' and '-w' ***
             case "history": {
                 if (args.size() >= 2 && args.get(0).equals("-r")) {
                     // Handle history -r <file>
@@ -270,6 +268,8 @@ final class Builtins {
                                 commandHistory.add(line);
                             }
                         }
+                        // After reading, update the written count
+                        this.historyCommandsWritten = commandHistory.size();
                     } catch (IOException e) {
                         String errorMsg = "history: " + e.getMessage() + "\n";
                         err.write(errorMsg.getBytes());
@@ -329,7 +329,6 @@ final class Builtins {
                 out.flush();
                 return 0;
             }
-            // *** END MODIFICATION 2 ***
             default: {
                 err.write((name + ": not a builtin\n").getBytes());
                 err.flush();
@@ -459,6 +458,26 @@ public class Main {
         System.out.print("$ ");
 
         List<String> commands = new ArrayList<>();
+
+        String histfilePath = System.getenv("HISTFILE");
+        if (histfilePath != null && !histfilePath.isEmpty()) {
+            try {
+                Path path = Path.of(histfilePath);
+                if (Files.exists(path)) {
+                    List<String> lines = Files.readAllLines(path);
+                    for (String line : lines) {
+                        if (!line.trim().isEmpty()) {
+                            commands.add(line);
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                // Silently fail or print an error if loading fails
+                System.err.println("shell: could not load history from " + histfilePath + ": " + e.getMessage());
+            }
+        }
+
+        // Pass the (potentially populated) list to Builtins
         Builtins sharedBuiltins = new Builtins(commands);
 
         int historyIndex = 0;
@@ -471,6 +490,7 @@ public class Main {
                 addToTrie(trie);
                 boolean firstTab = false;
 
+                // Set history index to the *current* size
                 historyIndex = commands.size();
 
                 sb.setLength(0);
@@ -576,13 +596,13 @@ public class Main {
                 String input = sb.toString();
                 commands.add(input);
 
-                // *** MODIFICATION 3: Centralize all history logic into sharedBuiltins ***
                 if (input.startsWith("history")) {
                     List<String> parts = tokenizeArgs(input);
                     List<String> historyArgs = parts.subList(1, parts.size());
 
                     try {
                         // Pass System.out/err so the built-in can print directly to console
+                        // for "history <n>" (display) and handle errors for -w, -r, -a
                         sharedBuiltins.runBuiltin("history", historyArgs, System.in, System.out, System.err);
                     } catch (IOException e) {
                         System.out.println("history: " + e.getMessage());
@@ -591,7 +611,6 @@ public class Main {
                     System.out.print("$ ");
                     continue;
                 }
-                // *** END MODIFICATION 3 ***
 
                 if (splitPipeline(input).size() > 1) {
                     usePipe(input, sharedBuiltins);
@@ -1251,6 +1270,7 @@ public class Main {
         }
         if (cur.length() > 0)
             out.add(cur.toString());
+        // *** THIS IS THE FIX: Changed . to ; ***
         return out;
     }
 
