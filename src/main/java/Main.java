@@ -154,15 +154,15 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // *** THIS IS THE FIX: Get ALL files, then filter manually ***
-            File[] allFiles = d.listFiles(); // Get all files in directory
-            if (allFiles == null) {
+            // *** THIS IS THE FIX: Use d.list() to get String[] of names ***
+            String[] fileNames = d.list(); // Get all file names
+            if (fileNames == null) {
                 continue; // Skip if directory is unreadable
             }
 
-            for (File file : allFiles) {
-                if (file.getName().startsWith(currentInput)) {
-                    matches.add(file.getName());
+            for (String fileName : fileNames) {
+                if (fileName.startsWith(currentInput)) {
+                    matches.add(fileName);
                 }
             }
         }
