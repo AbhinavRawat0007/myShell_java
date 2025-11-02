@@ -141,9 +141,12 @@ final class BuiltinProc implements Proc {
 
 final class Builtins {
     private final List<String> commandHistory;
+    // *** MODIFICATION 1: Add state to track written commands ***
+    private int historyCommandsWritten = 0;
 
     public Builtins(List<String> history) {
         this.commandHistory = history;
+        // this.historyCommandsWritten is initialized to 0
     }
 
     static String find(String str) {
@@ -255,7 +258,7 @@ final class Builtins {
                 err.flush();
                 return 1;
             }
-            // *** MODIFICATION 1: Add logic for 'history -w' in pipelines ***
+            // *** MODIFICATION 2: Add logic for 'history -a' and '-w' ***
             case "history": {
                 if (args.size() >= 2 && args.get(0).equals("-r")) {
                     // Handle history -r <file>
@@ -281,6 +284,26 @@ final class Builtins {
                         String content = String.join("\n", commandHistory) + "\n";
                         Files.writeString(Path.of(filepath), content, StandardCharsets.UTF_8,
                                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+                        // After a full write, set the written count to the current size
+                        this.historyCommandsWritten = commandHistory.size();
+                    } catch (IOException e) {
+                        String errorMsg = "history: " + e.getMessage() + "\n";
+                        err.write(errorMsg.getBytes());
+                        err.flush();
+                        return 1; // Return error
+                    }
+                } else if (args.size() >= 2 && args.get(0).equals("-a")) {
+                    // Handle history -a <file>
+                    String filepath = args.get(1);
+                    try {
+                        // Get only new commands since last write/append
+                        List<String> newCommands = commandHistory.subList(this.historyCommandsWritten,
+                                commandHistory.size());
+                        String content = String.join("\n", newCommands) + "\n";
+                        Files.writeString(Path.of(filepath), content, StandardCharsets.UTF_8,
+                                StandardOpenOption.CREATE, StandardOpenOption.APPEND); // Use APPEND
+                        // Update the written count to the new current size
+                        this.historyCommandsWritten = commandHistory.size();
                     } catch (IOException e) {
                         String errorMsg = "history: " + e.getMessage() + "\n";
                         err.write(errorMsg.getBytes());
@@ -306,7 +329,7 @@ final class Builtins {
                 out.flush();
                 return 0;
             }
-            // *** END MODIFICATION 1 ***
+            // *** END MODIFICATION 2 ***
             default: {
                 err.write((name + ": not a builtin\n").getBytes());
                 err.flush();
@@ -553,55 +576,22 @@ public class Main {
                 String input = sb.toString();
                 commands.add(input);
 
-                // *** MODIFICATION 2: Add logic for 'history -w' in main loop ***
+                // *** MODIFICATION 3: Centralize all history logic into sharedBuiltins ***
                 if (input.startsWith("history")) {
                     List<String> parts = tokenizeArgs(input);
                     List<String> historyArgs = parts.subList(1, parts.size());
 
-                    if (historyArgs.size() >= 2 && historyArgs.get(0).equals("-r")) {
-                        // Handle history -r <file>
-                        String filepath = historyArgs.get(1);
-                        try {
-                            List<String> lines = Files.readAllLines(Path.of(filepath));
-                            for (String line : lines) {
-                                if (!line.trim().isEmpty()) {
-                                    commands.add(line);
-                                }
-                            }
-                        } catch (IOException e) {
-                            System.out.println("history: " + e.getMessage());
-                        }
-                    } else if (historyArgs.size() >= 2 && historyArgs.get(0).equals("-w")) {
-                        // Handle history -w <file>
-                        String filepath = historyArgs.get(1);
-                        try {
-                            // The 'commands' list already includes the 'history -w' command.
-                            String content = String.join("\n", commands) + "\n";
-                            Files.writeString(Path.of(filepath), content, StandardCharsets.UTF_8,
-                                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                        } catch (IOException e) {
-                            System.out.println("history: " + e.getMessage());
-                        }
-                    } else {
-                        // Handle history <n> or history
-                        int startIndex = 0;
-                        if (historyArgs.size() >= 1) {
-                            try {
-                                int count = Integer.parseInt(historyArgs.get(0));
-                                startIndex = Math.max(0, commands.size() - count);
-                            } catch (NumberFormatException e) {
-                                // Ignore invalid number, just print all
-                            }
-                        }
-
-                        for (int i = startIndex; i < commands.size(); i++) {
-                            System.out.printf("%5d  %s%n", i + 1, commands.get(i));
-                        }
+                    try {
+                        // Pass System.out/err so the built-in can print directly to console
+                        sharedBuiltins.runBuiltin("history", historyArgs, System.in, System.out, System.err);
+                    } catch (IOException e) {
+                        System.out.println("history: " + e.getMessage());
                     }
+
                     System.out.print("$ ");
                     continue;
                 }
-                // *** END MODIFICATION 2 ***
+                // *** END MODIFICATION 3 ***
 
                 if (splitPipeline(input).size() > 1) {
                     usePipe(input, sharedBuiltins);
