@@ -403,6 +403,9 @@ public class Main {
         List<String> commands = new ArrayList<>();
         Builtins sharedBuiltins = new Builtins(commands);
 
+        // *** MODIFICATION 1: Add historyIndex ***
+        int historyIndex = 0;
+
         try (InputStreamReader inputStreamReader = new InputStreamReader(System.in);
                 BufferedReader in = new BufferedReader(inputStreamReader)) {
             StringBuilder sb = new StringBuilder();
@@ -410,6 +413,10 @@ public class Main {
                 Trie trie = new Trie();
                 addToTrie(trie);
                 boolean firstTab = false;
+
+                // *** MODIFICATION 2: Reset historyIndex at each new prompt ***
+                historyIndex = commands.size();
+
                 sb.setLength(0);
                 while (true) {
                     int ch = in.read();
@@ -469,6 +476,41 @@ public class Main {
                             System.out.print("\b \b");
                             sb.deleteCharAt(sb.length() - 1);
                         }
+                        // *** MODIFICATION 3: Add handler for ESC key (27) ***
+                    } else if (ch == 27) { // ANSI Escape Sequence
+                        int next = in.read();
+                        if (next == '[') {
+                            int code = in.read();
+                            if (code == 'A') { // Up Arrow
+                                if (historyIndex > 0) {
+                                    historyIndex--;
+                                    String historyCommand = commands.get(historyIndex);
+
+                                    // Clear line, print new one
+                                    // \r = carriage return, \u001B[K = clear to end of line
+                                    System.out.print("\r$ " + historyCommand + "\u001B[K");
+                                    sb.setLength(0);
+                                    sb.append(historyCommand);
+                                }
+                            } else if (code == 'B') { // Down Arrow
+                                if (historyIndex < commands.size() - 1) {
+                                    historyIndex++;
+                                    String historyCommand = commands.get(historyIndex);
+
+                                    // Clear line, print new one
+                                    System.out.print("\r$ " + historyCommand + "\u001B[K");
+                                    sb.setLength(0);
+                                    sb.append(historyCommand);
+
+                                } else if (historyIndex == commands.size() - 1) {
+                                    // At bottom of history, clear buffer
+                                    historyIndex++;
+                                    System.out.print("\r$ " + "\u001B[K"); // Clear line
+                                    sb.setLength(0);
+                                }
+                            }
+                            // We can ignore other codes like [C (right) and [D (left)
+                        }
                     } else {
                         sb.append((char) ch);
                         System.out.print((char) ch);
@@ -479,7 +521,7 @@ public class Main {
                 String input = sb.toString();
                 commands.add(input);
 
-                // *** THIS IS THE FIX: Renamed 'args' to 'historyArgs' ***
+                // *** FIX for Duplicate Variable: Renamed 'args' to 'historyArgs' ***
                 if (input.startsWith("history")) {
                     List<String> parts = tokenizeArgs(input);
                     List<String> historyArgs = parts.subList(1, parts.size()); // Renamed variable
@@ -500,7 +542,6 @@ public class Main {
                     System.out.print("$ ");
                     continue;
                 }
-                // *** END FIX ***
 
                 if (splitPipeline(input).size() > 1) {
                     usePipe(input, sharedBuiltins);
