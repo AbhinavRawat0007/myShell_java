@@ -1,5 +1,5 @@
 import java.io.*;
-import java.nio.file.*; // Already imported, but this is what we're using
+import java.nio.file.*;
 import java.util.*;
 
 public class Main {
@@ -154,13 +154,16 @@ public class Main {
             if (!d.isDirectory())
                 continue;
 
-            // *** THIS IS THE FIX: Use a glob pattern (e.g., "xyz_*") ***
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(d.toPath(), currentInput + "*")) {
-                for (Path entry : stream) {
-                    matches.add(entry.getFileName().toString());
+            // *** THIS IS THE FIX: Get ALL files, then filter manually ***
+            File[] allFiles = d.listFiles(); // Get all files in directory
+            if (allFiles == null) {
+                continue; // Skip if directory is unreadable
+            }
+
+            for (File file : allFiles) {
+                if (file.getName().startsWith(currentInput)) {
+                    matches.add(file.getName());
                 }
-            } catch (IOException e) {
-                // Could fail if directory permissions are weird, but we'll ignore for this.
             }
         }
 
