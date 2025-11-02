@@ -485,7 +485,9 @@ public class Main {
         try (InputStreamReader inputStreamReader = new InputStreamReader(System.in);
                 BufferedReader in = new BufferedReader(inputStreamReader)) {
             StringBuilder sb = new StringBuilder();
-            while (true) {
+
+            // *** MODIFICATION 1: Add label to main loop ***
+            mainLoop: while (true) {
                 Trie trie = new Trie();
                 addToTrie(trie);
                 boolean firstTab = false;
@@ -737,16 +739,28 @@ public class Main {
                     } else {
                         System.out.println(find(str));
                     }
-                } else if (str1.equals("echo")) {
-                    System.out.println(input.substring(5));
+                    // *** MODIFICATION 2: Change exit logic to break loop ***
                 } else if (str1.equals("exit")) {
-                    System.exit(0);
+                    break mainLoop; // Break the outer loop to exit
                 } else {
                     System.out.println(input + ": not found");
                 }
                 System.out.print("$ ");
             }
         }
+
+        // *** MODIFICATION 3: Add logic to save history on exit ***
+        if (histfilePath != null && !histfilePath.isEmpty()) {
+            try {
+                // Write the entire history list (which includes loaded + new commands)
+                String content = String.join("\n", commands) + "\n";
+                Files.writeString(Path.of(histfilePath), content, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            } catch (IOException e) {
+                System.err.println("shell: could not write history to " + histfilePath + ": " + e.getMessage());
+            }
+        }
+        // *** END MODIFICATION 3 ***
     }
 
     static void usePipe(String input, Builtins sharedBuiltins) throws Exception {
@@ -1270,7 +1284,6 @@ public class Main {
         }
         if (cur.length() > 0)
             out.add(cur.toString());
-        // *** THIS IS THE FIX: Changed . to ; ***
         return out;
     }
 
