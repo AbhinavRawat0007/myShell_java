@@ -31,7 +31,8 @@ final class ExternalProc implements Proc {
 
     ExternalProc(List<String> argv, File cwd, Map<String, String> env) {
         this.pb = new ProcessBuilder(argv).directory(cwd);
-        if (env != null) pb.environment().putAll(env);
+        if (env != null)
+            pb.environment().putAll(env);
     }
 
     @Override
@@ -101,27 +102,25 @@ final class BuiltinProc implements Proc {
 
     @Override
     public void start() {
-        worker =
-                new Thread(
-                        () -> {
-                            try {
-                                exitCode =
-                                        impl.runBuiltin(name, args, inReader, outWriter, errWriter);
-                            } catch (Exception e) {
-                                try {
-                                    errWriter.write(
-                                            ("internal error: " + e.getMessage() + "\n")
-                                                    .getBytes());
-                                } catch (IOException ignore) {
-                                }
-                                exitCode = 1;
-                            } finally {
-                                closeQuietly(outWriter);
-                                closeQuietly(errWriter);
-                                closeQuietly(inReader);
-                            }
-                        },
-                        "builtin-" + name);
+        worker = new Thread(
+                () -> {
+                    try {
+                        exitCode = impl.runBuiltin(name, args, inReader, outWriter, errWriter);
+                    } catch (Exception e) {
+                        try {
+                            errWriter.write(
+                                    ("internal error: " + e.getMessage() + "\n")
+                                            .getBytes());
+                        } catch (IOException ignore) {
+                        }
+                        exitCode = 1;
+                    } finally {
+                        closeQuietly(outWriter);
+                        closeQuietly(errWriter);
+                        closeQuietly(inReader);
+                    }
+                },
+                "builtin-" + name);
         worker.start();
     }
 
@@ -141,9 +140,16 @@ final class BuiltinProc implements Proc {
 }
 
 final class Builtins {
+    private final List<String> commandHistory;
+
+    public Builtins(List<String> history) {
+        this.commandHistory = history;
+    }
+
     static String find(String str) {
         String path = System.getenv("PATH");
-        if (path == null) return str + ": not found";
+        if (path == null)
+            return str + ": not found";
         String[] commands = path.split(File.pathSeparator);
         String ans = str + ": not found";
         for (int i = 0; i < commands.length; i++) {
@@ -168,94 +174,109 @@ final class Builtins {
             String name, List<String> args, InputStream in, OutputStream out, OutputStream err)
             throws IOException {
         switch (name) {
-            case "echo":
-                {
-                    out.write(String.join(" ", args).getBytes());
-                    out.write('\n');
-                    out.flush();
+            case "echo": {
+                out.write(String.join(" ", args).getBytes());
+                out.write('\n');
+                out.flush();
+                return 0;
+            }
+            case "pwd": {
+                out.write((System.getProperty("user.dir") + "\n").getBytes());
+                out.flush();
+                return 0;
+            }
+            case "type": {
+                if (args.isEmpty())
                     return 0;
-                }
-            case "pwd":
-                {
-                    out.write((System.getProperty("user.dir") + "\n").getBytes());
-                    out.flush();
-                    return 0;
-                }
-            case "type":
-                {
-                    if (args.isEmpty()) return 0;
-                    int rc = 0;
-                    for (String target : args) {
-                        if (isBuiltin(target)) {
-                            out.write((target + " is a shell builtin\n").getBytes());
+                int rc = 0;
+                for (String target : args) {
+                    if (isBuiltin(target)) {
+                        out.write((target + " is a shell builtin\n").getBytes());
+                    } else {
+                        String path = find(target);
+                        if (!path.endsWith("not found")) {
+                            out.write((path + "\n").getBytes());
                         } else {
-                            String path = find(target);
-                            if (!path.endsWith("not found")) {
-                                out.write((path + "\n").getBytes());
-                            } else {
-                                out.write((target + " not found\n").getBytes());
-                                rc = 1;
-                            }
+                            out.write((target + " not found\n").getBytes());
+                            rc = 1;
                         }
                     }
-                    out.flush();
-                    return rc;
                 }
-            case "cd":
-                {
-                    if (args.isEmpty()) {
-                        String home = System.getenv("HOME");
-                        if (home == null || home.isEmpty()) home = System.getProperty("user.home");
-                        if (home != null && !home.isEmpty()) {
-                            System.setProperty("user.dir", home);
-                            return 0;
-                        }
-                        err.write("cd: HOME not set\n".getBytes());
-                        err.flush();
-                        return 1;
+                out.flush();
+                return rc;
+            }
+            case "cd": {
+                if (args.isEmpty()) {
+                    String home = System.getenv("HOME");
+                    if (home == null || home.isEmpty())
+                        home = System.getProperty("user.home");
+                    if (home != null && !home.isEmpty()) {
+                        System.setProperty("user.dir", home);
+                        return 0;
                     }
-                    if (args.size() > 1) {
-                        err.write("cd: too many arguments\n".getBytes());
-                        err.flush();
-                        return 1;
-                    }
-                    String pathArg = args.get(0);
+                    err.write("cd: HOME not set\n".getBytes());
+                    err.flush();
+                    return 1;
+                }
+                if (args.size() > 1) {
+                    err.write("cd: too many arguments\n".getBytes());
+                    err.flush();
+                    return 1;
+                }
+                String pathArg = args.get(0);
 
-                    if (!pathArg.isEmpty() && pathArg.charAt(0) == '~') {
-                        String home = System.getenv("HOME");
-                        if (home == null || home.isEmpty()) home = System.getProperty("user.home");
-                        if (home != null && !home.isEmpty()) {
-                            System.setProperty("user.dir", home);
-                            return 0;
-                        }
-                        err.write("cd: HOME not set\n".getBytes());
-                        err.flush();
-                        return 1;
-                    }
-                    if (!pathArg.isEmpty() && pathArg.charAt(0) == '.') {
-                        change(pathArg);
+                if (!pathArg.isEmpty() && pathArg.charAt(0) == '~') {
+                    String home = System.getenv("HOME");
+                    if (home == null || home.isEmpty())
+                        home = System.getProperty("user.home");
+                    if (home != null && !home.isEmpty()) {
+                        System.setProperty("user.dir", home);
                         return 0;
                     }
-                    String abs = exists(pathArg);
-                    if (abs != null) {
-                        System.setProperty("user.dir", abs);
-                        return 0;
-                    }
-                    String relTry = exists(System.getProperty("user.dir") + "/" + pathArg);
-                    if (relTry != null) {
-                        System.setProperty("user.dir", relTry);
-                        return 0;
-                    }
-                    err.write(("cd: " + pathArg + ": No such file or directory\n").getBytes());
+                    err.write("cd: HOME not set\n".getBytes());
                     err.flush();
                     return 1;
                 }
-            default:
-                {
-                    err.write((name + ": not a builtin\n").getBytes());
-                    err.flush();
-                    return 1;
+                if (!pathArg.isEmpty() && pathArg.charAt(0) == '.') {
+                    change(pathArg);
+                    return 0;
                 }
+                String abs = exists(pathArg);
+                if (abs != null) {
+                    System.setProperty("user.dir", abs);
+                    return 0;
+                }
+                String relTry = exists(System.getProperty("user.dir") + "/" + pathArg);
+                if (relTry != null) {
+                    System.setProperty("user.dir", relTry);
+                    return 0;
+                }
+                err.write(("cd: " + pathArg + ": No such file or directory\n").getBytes());
+                err.flush();
+                return 1;
+            }
+            case "history": {
+                int startIndex = 0;
+                if (args.size() >= 1) {
+                    try {
+                        int count = Integer.parseInt(args.get(0));
+                        startIndex = Math.max(0, commandHistory.size() - count);
+                    } catch (NumberFormatException e) {
+                        // Ignore invalid number, just print all
+                    }
+                }
+                for (int i = startIndex; i < commandHistory.size(); i++) {
+                    String line = String.format("%5d  %s%n", i + 1, commandHistory.get(i));
+                    out.write(line.getBytes());
+                }
+                out.flush();
+                return 0;
+            }
+            default: {
+                err.write((name + ": not a builtin\n").getBytes());
+                err.flush();
+                return 1;
+            }
         }
     }
 
@@ -272,7 +293,8 @@ final class Builtins {
         String path = System.getProperty("user.dir");
         Deque<String> dq = new ArrayDeque<>();
         String[] paths = path.split("/");
-        for (int i = 0; i < paths.length; i++) dq.offer(paths[i]);
+        for (int i = 0; i < paths.length; i++)
+            dq.offer(paths[i]);
         dq.pollFirst();
         int ind = 0;
         while (ind < input.length()) {
@@ -318,7 +340,8 @@ class Trie {
         TrieNode current = root;
         for (char ch : word.toCharArray()) {
             int index = ch;
-            if (current.children[index] == null) current.children[index] = new TrieNode();
+            if (current.children[index] == null)
+                current.children[index] = new TrieNode();
             current = current.children[index];
         }
         current.isEndOfWord = true;
@@ -329,14 +352,19 @@ class Trie {
         TrieNode current = root;
         for (char ch : word.toCharArray()) {
             int index = ch;
-            if (current.children[index] == null) return "";
+            if (current.children[index] == null)
+                return "";
             current = current.children[index];
         }
         while (true) {
-            if (current.isEndOfWord) break;
+            if (current.isEndOfWord)
+                break;
             int c = 0;
-            for (int i = 0; i < 128; i++) if (current.children[i] != null) c++;
-            if (c > 1) return "";
+            for (int i = 0; i < 128; i++)
+                if (current.children[i] != null)
+                    c++;
+            if (c > 1)
+                return "";
             for (int i = 0; i < 128; i++) {
                 if (current.children[i] != null) {
                     result.append((char) i);
@@ -354,7 +382,9 @@ class Trie {
             int index = ch;
             current = current.children[index];
         }
-        for (int i = 0; i < 128; i++) if (current.children[i] != null) return false;
+        for (int i = 0; i < 128; i++)
+            if (current.children[i] != null)
+                return false;
         return true;
     }
 }
@@ -362,16 +392,17 @@ class Trie {
 public class Main {
     public static void main(String[] args) throws Exception {
         if (System.console() != null) {
-            ProcessBuilder processBuilder =
-                    new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
+            ProcessBuilder processBuilder = new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
             processBuilder.directory(new File("").getCanonicalFile());
             Process rawMode = processBuilder.start();
             rawMode.waitFor();
         }
 
         System.out.print("$ ");
-        Builtins sharedBuiltins = new Builtins();
+
         List<String> commands = new ArrayList<>();
+        Builtins sharedBuiltins = new Builtins(commands);
+
         try (InputStreamReader inputStreamReader = new InputStreamReader(System.in);
                 BufferedReader in = new BufferedReader(inputStreamReader)) {
             StringBuilder sb = new StringBuilder();
@@ -417,7 +448,8 @@ public class Main {
                                     System.out.println((char) 7);
                                     continue;
                                 }
-                                for (String file1 : files) System.out.print(file1 + "  ");
+                                for (String file1 : files)
+                                    System.out.print(file1 + "  ");
                                 System.out.println();
                                 System.out.print("$ " + sb.toString());
                                 continue;
@@ -446,13 +478,30 @@ public class Main {
 
                 String input = sb.toString();
                 commands.add(input);
-                if (input.equals("history")) {
-                    for (int i = 0; i < commands.size(); i++) {
-                        System.out.println(i + 1 + " " + commands.get(i));
+
+                // *** THIS IS THE FIX: Renamed 'args' to 'historyArgs' ***
+                if (input.startsWith("history")) {
+                    List<String> parts = tokenizeArgs(input);
+                    List<String> historyArgs = parts.subList(1, parts.size()); // Renamed variable
+
+                    int startIndex = 0;
+                    if (historyArgs.size() >= 1) { // Use new variable
+                        try {
+                            int count = Integer.parseInt(historyArgs.get(0)); // Use new variable
+                            startIndex = Math.max(0, commands.size() - count);
+                        } catch (NumberFormatException e) {
+                            // Ignore invalid number, just print all
+                        }
+                    }
+
+                    for (int i = startIndex; i < commands.size(); i++) {
+                        System.out.printf("%5d  %s%n", i + 1, commands.get(i));
                     }
                     System.out.print("$ ");
                     continue;
                 }
+                // *** END FIX ***
+
                 if (splitPipeline(input).size() > 1) {
                     usePipe(input, sharedBuiltins);
                     System.out.print("$ ");
@@ -494,7 +543,8 @@ public class Main {
                 if (input.split(" ")[0].equals("cat")) {
                     String[] files = convert(input);
                     if (files.length > 0) {
-                        for (int i = 0; i < files.length; i++) content(files[i]);
+                        for (int i = 0; i < files.length; i++)
+                            content(files[i]);
                     }
                     System.out.print("$ ");
                     continue;
@@ -594,9 +644,11 @@ public class Main {
         List<Proc> processList = new ArrayList<>();
 
         for (List<String> seg : segments) {
-            if (seg.isEmpty()) continue;
+            if (seg.isEmpty())
+                continue;
             String cmd = seg.get(0);
-            if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("cd") || cmd.equals("pwd")) {
+            if (cmd.equals("echo") || cmd.equals("type") || cmd.equals("cd") || cmd.equals("pwd")
+                    || cmd.equals("history")) {
                 processList.add(new BuiltinProc(cmd, seg.subList(1, seg.size()), sharedBuiltins));
             } else {
                 // Pass full argv to external
@@ -609,9 +661,11 @@ public class Main {
     }
 
     static int startPipe(List<Proc> ps) throws Exception {
-        if (ps.isEmpty()) return 0;
+        if (ps.isEmpty())
+            return 0;
 
-        for (Proc p : ps) p.start();
+        for (Proc p : ps)
+            p.start();
 
         List<Thread> pumps = new ArrayList<>();
         for (int i = 0; i < ps.size() - 1; i++) {
@@ -620,37 +674,41 @@ public class Main {
         Thread lastOut = pump(ps.get(ps.size() - 1).stdout(), System.out, false);
 
         List<Thread> errPumps = new ArrayList<>();
-        for (Proc p : ps) errPumps.add(pump(p.stderr(), System.err, false));
+        for (Proc p : ps)
+            errPumps.add(pump(p.stderr(), System.err, false));
 
         closeQuietly(ps.get(0).stdin());
 
         int code = 0;
-        for (Proc p : ps) code = p.waitFor();
+        for (Proc p : ps)
+            code = p.waitFor();
 
-        for (Thread t : pumps) t.join();
+        for (Thread t : pumps)
+            t.join();
         lastOut.join();
-        for (Thread t : errPumps) t.join();
+        for (Thread t : errPumps)
+            t.join();
 
         return code;
     }
 
     static Thread pump(InputStream in, OutputStream out, boolean closeDest) {
-        Thread t =
-                new Thread(
-                        () -> {
-                            final byte[] buf = new byte[8192];
-                            try {
-                                int n;
-                                while ((n = in.read(buf)) != -1) {
-                                    out.write(buf, 0, n);
-                                    out.flush();
-                                }
-                            } catch (IOException ignored) {
-                            } finally {
-                                if (closeDest) closeQuietly(out);
-                                closeQuietly(in);
-                            }
-                        });
+        Thread t = new Thread(
+                () -> {
+                    final byte[] buf = new byte[8192];
+                    try {
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            out.write(buf, 0, n);
+                            out.flush();
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (closeDest)
+                            closeQuietly(out);
+                        closeQuietly(in);
+                    }
+                });
         t.setDaemon(true);
         t.start();
         return t;
@@ -658,7 +716,8 @@ public class Main {
 
     static void closeQuietly(Closeable c) {
         try {
-            if (c != null) c.close();
+            if (c != null)
+                c.close();
         } catch (IOException ignored) {
         }
     }
@@ -691,7 +750,8 @@ public class Main {
 
             if (c == '|' && !inS && !inD) {
                 pushTok(cur, tok);
-                if (!cur.isEmpty()) out.add(new ArrayList<>(cur));
+                if (!cur.isEmpty())
+                    out.add(new ArrayList<>(cur));
                 cur.clear();
                 continue;
             }
@@ -702,7 +762,8 @@ public class Main {
             tok.append(c);
         }
         pushTok(cur, tok);
-        if (!cur.isEmpty()) out.add(cur);
+        if (!cur.isEmpty())
+            out.add(cur);
         return out;
     }
 
@@ -715,13 +776,17 @@ public class Main {
 
     static void addToTrie(Trie trie) {
         String path = System.getenv("PATH");
-        if (path == null) return;
+        if (path == null)
+            return;
         for (String dir : path.split(File.pathSeparator)) {
             File d = new File(dir);
-            if (!d.isDirectory()) continue;
+            if (!d.isDirectory())
+                continue;
             File[] matches = d.listFiles(f -> f.isFile() && f.canExecute());
-            if (matches == null || matches.length == 0) continue;
-            for (File file : matches) trie.insert(file.getName());
+            if (matches == null || matches.length == 0)
+                continue;
+            for (File file : matches)
+                trie.insert(file.getName());
         }
     }
 
@@ -731,7 +796,7 @@ public class Main {
         if (inputs[0].equals("echo")) {
             Deque<String> dq = new ArrayDeque<>();
             String dest = "";
-            for (int i = 0; i < input.length(); ) {
+            for (int i = 0; i < input.length();) {
                 if (input.charAt(i) == '\'') {
                     int j = i;
                     StringBuilder sb = new StringBuilder();
@@ -776,13 +841,15 @@ public class Main {
                 dest = dest.substring(1, dest.length() - 1);
             }
             StringBuilder outBuf = new StringBuilder();
-            for (var it = dq.iterator(); it.hasNext(); ) {
+            for (var it = dq.iterator(); it.hasNext();) {
                 outBuf.append(it.next());
-                if (it.hasNext()) outBuf.append(' ');
+                if (it.hasNext())
+                    outBuf.append(' ');
             }
             Path outPath = Path.of(dest);
             Path parent = outPath.getParent();
-            if (parent != null && !Files.exists(parent)) Files.createDirectories(parent);
+            if (parent != null && !Files.exists(parent))
+                Files.createDirectories(parent);
             if (error) {
                 System.out.println(outBuf.toString());
                 if (append) {
@@ -836,12 +903,14 @@ public class Main {
                     if (error) {
                         if (append)
                             pb.redirectError(ProcessBuilder.Redirect.appendTo(out.toFile()));
-                        else pb.redirectError(ProcessBuilder.Redirect.to(out.toFile()));
+                        else
+                            pb.redirectError(ProcessBuilder.Redirect.to(out.toFile()));
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     } else {
                         if (append)
                             pb.redirectOutput(ProcessBuilder.Redirect.appendTo(out.toFile()));
-                        else pb.redirectOutput(out.toFile());
+                        else
+                            pb.redirectOutput(out.toFile());
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
@@ -857,19 +926,21 @@ public class Main {
             }
         } else if (inputs[0].equals("cat")) {
             int gt = input.lastIndexOf('>');
-            if (gt == -1) return;
+            if (gt == -1)
+                return;
             int j = gt - 1;
-            while (j >= 0 && Character.isWhitespace(input.charAt(j))) j--;
-            boolean oneRedir =
-                    (j >= 0
-                            && input.charAt(j) == '1'
-                            && !(j - 1 >= 0 && input.charAt(j - 1) == '-'));
+            while (j >= 0 && Character.isWhitespace(input.charAt(j)))
+                j--;
+            boolean oneRedir = (j >= 0
+                    && input.charAt(j) == '1'
+                    && !(j - 1 >= 0 && input.charAt(j - 1) == '-'));
             String lhs = input.substring(0, oneRedir ? j : gt).trim();
             String rhs = input.substring(gt + 1).trim();
             String dest = unquote(firstToken(rhs));
             Path out = Path.of(dest);
             Path parent = out.getParent();
-            if (parent != null && !Files.exists(parent)) Files.createDirectories(parent);
+            if (parent != null && !Files.exists(parent))
+                Files.createDirectories(parent);
             String srcPart = lhs.startsWith("cat") ? lhs.substring(3).trim() : lhs;
             List<String> sources = tokenizeArgs(srcPart);
             if (sources.isEmpty()) {
@@ -887,12 +958,16 @@ public class Main {
             ProcessBuilder pb = new ProcessBuilder(argv);
             pb.directory(new File(System.getProperty("user.dir")));
             if (error) {
-                if (append) pb.redirectError(ProcessBuilder.Redirect.appendTo(out.toFile()));
-                else pb.redirectError(ProcessBuilder.Redirect.to(out.toFile()));
+                if (append)
+                    pb.redirectError(ProcessBuilder.Redirect.appendTo(out.toFile()));
+                else
+                    pb.redirectError(ProcessBuilder.Redirect.to(out.toFile()));
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             } else {
-                if (append) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(out.toFile()));
-                else pb.redirectOutput(out.toFile());
+                if (append)
+                    pb.redirectOutput(ProcessBuilder.Redirect.appendTo(out.toFile()));
+                else
+                    pb.redirectOutput(out.toFile());
                 pb.redirectError(ProcessBuilder.Redirect.INHERIT);
             }
             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
@@ -903,7 +978,8 @@ public class Main {
 
     static String firstToken(String s) {
         int i = 0;
-        while (i < s.length() && !Character.isWhitespace(s.charAt(i))) i++;
+        while (i < s.length() && !Character.isWhitespace(s.charAt(i)))
+            i++;
         return s.substring(0, i);
     }
 
@@ -917,26 +993,32 @@ public class Main {
     static List<String> fileOnTab(String str) {
         List<String> files = new ArrayList<>();
         String path = System.getenv("PATH");
-        if (path == null || path.isEmpty()) return files;
+        if (path == null || path.isEmpty())
+            return files;
         for (String dir : path.split(File.pathSeparator)) {
             File d = new File(dir);
-            if (!d.isDirectory()) continue;
-            File[] matches =
-                    d.listFiles(f -> f.isFile() && f.getName().startsWith(str) && f.canExecute());
-            if (matches == null || matches.length == 0) continue;
-            for (File file : matches) files.add(file.getName());
+            if (!d.isDirectory())
+                continue;
+            File[] matches = d.listFiles(f -> f.isFile() && f.getName().startsWith(str) && f.canExecute());
+            if (matches == null || matches.length == 0)
+                continue;
+            for (File file : matches)
+                files.add(file.getName());
         }
         Collections.sort(files);
         return files;
     }
 
     static String resolveOnPath(String name) {
-        if (name.contains(java.io.File.separator)) return new java.io.File(name).getAbsolutePath();
+        if (name.contains(java.io.File.separator))
+            return new java.io.File(name).getAbsolutePath();
         String path = System.getenv("PATH");
-        if (path == null) return null;
+        if (path == null)
+            return null;
         for (String dir : path.split(java.io.File.pathSeparator)) {
             java.io.File f = new java.io.File(dir, name);
-            if (f.isFile() && f.canExecute()) return f.getAbsolutePath();
+            if (f.isFile() && f.canExecute())
+                return f.getAbsolutePath();
         }
         return null;
     }
@@ -1075,7 +1157,8 @@ public class Main {
             }
             cur.append(c);
         }
-        if (cur.length() > 0) out.add(cur.toString());
+        if (cur.length() > 0)
+            out.add(cur.toString());
         return out;
     }
 
@@ -1083,7 +1166,8 @@ public class Main {
         String path = System.getProperty("user.dir");
         Deque<String> dq = new ArrayDeque<>();
         String[] paths = path.split("/");
-        for (int i = 0; i < paths.length; i++) dq.offer(paths[i]);
+        for (int i = 0; i < paths.length; i++)
+            dq.offer(paths[i]);
         dq.pollFirst();
         int ind = 0;
         while (ind < input.length()) {
@@ -1115,32 +1199,38 @@ public class Main {
     public static String exists(String input) {
         Path path = Path.of(input);
         File file = path.toFile();
-        if (file.exists() && file.isDirectory()) return file.getAbsolutePath();
+        if (file.exists() && file.isDirectory())
+            return file.getAbsolutePath();
         return null;
     }
 
     static boolean check(String input) {
         List<String> toks = tokenizeArgs(input);
-        if (toks.isEmpty()) return false;
+        if (toks.isEmpty())
+            return false;
         String cmd = toks.get(0);
         String path = System.getenv("PATH");
-        if (path == null) return false;
+        if (path == null)
+            return false;
         String[] commands = path.split(File.pathSeparator);
         for (int i = 0; i < commands.length; i++) {
             File file = new File(commands[i], cmd);
-            if (file.exists() && file.canExecute()) return true;
+            if (file.exists() && file.canExecute())
+                return true;
         }
         return false;
     }
 
     static String find(String str) {
         String path = System.getenv("PATH");
-        if (path == null) return str + ": not found";
+        if (path == null)
+            return str + ": not found";
         String[] commands = path.split(File.pathSeparator);
         String ans = str + ": not found";
         for (int i = 0; i < commands.length; i++) {
             File file = new File(commands[i], str);
-            if (file.exists() && file.canExecute()) return str + " is " + file.getAbsolutePath();
+            if (file.exists() && file.canExecute())
+                return str + " is " + file.getAbsolutePath();
         }
         return ans;
     }
