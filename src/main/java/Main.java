@@ -10,7 +10,7 @@ import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardOpenOption; // Correct import
 import java.util.*;
 
 interface Proc {
@@ -256,18 +256,37 @@ final class Builtins {
                 return 1;
             }
             case "history": {
-                int startIndex = 0;
-                if (args.size() >= 1) {
+                if (args.size() >= 2 && args.get(0).equals("-r")) {
+                    // Handle history -r <file>
+                    String filepath = args.get(1);
                     try {
-                        int count = Integer.parseInt(args.get(0));
-                        startIndex = Math.max(0, commandHistory.size() - count);
-                    } catch (NumberFormatException e) {
-                        // Ignore invalid number, just print all
+                        List<String> lines = Files.readAllLines(Path.of(filepath));
+                        for (String line : lines) {
+                            if (!line.trim().isEmpty()) {
+                                commandHistory.add(line);
+                            }
+                        }
+                    } catch (IOException e) {
+                        String errorMsg = "history: " + e.getMessage() + "\n";
+                        err.write(errorMsg.getBytes());
+                        err.flush();
+                        return 1; // Return error
                     }
-                }
-                for (int i = startIndex; i < commandHistory.size(); i++) {
-                    String line = String.format("%5d  %s%n", i + 1, commandHistory.get(i));
-                    out.write(line.getBytes());
+                } else {
+                    // Handle history <n> or history
+                    int startIndex = 0;
+                    if (args.size() >= 1) {
+                        try {
+                            int count = Integer.parseInt(args.get(0));
+                            startIndex = Math.max(0, commandHistory.size() - count);
+                        } catch (NumberFormatException e) {
+                            // Ignore invalid number, just print all
+                        }
+                    }
+                    for (int i = startIndex; i < commandHistory.size(); i++) {
+                        String line = String.format("%5d  %s%n", i + 1, commandHistory.get(i));
+                        out.write(line.getBytes());
+                    }
                 }
                 out.flush();
                 return 0;
@@ -403,7 +422,6 @@ public class Main {
         List<String> commands = new ArrayList<>();
         Builtins sharedBuiltins = new Builtins(commands);
 
-        // *** MODIFICATION 1: Add historyIndex ***
         int historyIndex = 0;
 
         try (InputStreamReader inputStreamReader = new InputStreamReader(System.in);
@@ -414,7 +432,6 @@ public class Main {
                 addToTrie(trie);
                 boolean firstTab = false;
 
-                // *** MODIFICATION 2: Reset historyIndex at each new prompt ***
                 historyIndex = commands.size();
 
                 sb.setLength(0);
@@ -476,7 +493,6 @@ public class Main {
                             System.out.print("\b \b");
                             sb.deleteCharAt(sb.length() - 1);
                         }
-                        // *** MODIFICATION 3: Add handler for ESC key (27) ***
                     } else if (ch == 27) { // ANSI Escape Sequence
                         int next = in.read();
                         if (next == '[') {
@@ -521,23 +537,38 @@ public class Main {
                 String input = sb.toString();
                 commands.add(input);
 
-                // *** FIX for Duplicate Variable: Renamed 'args' to 'historyArgs' ***
                 if (input.startsWith("history")) {
                     List<String> parts = tokenizeArgs(input);
-                    List<String> historyArgs = parts.subList(1, parts.size()); // Renamed variable
+                    List<String> historyArgs = parts.subList(1, parts.size());
 
-                    int startIndex = 0;
-                    if (historyArgs.size() >= 1) { // Use new variable
+                    if (historyArgs.size() >= 2 && historyArgs.get(0).equals("-r")) {
+                        // Handle history -r <file>
+                        String filepath = historyArgs.get(1);
                         try {
-                            int count = Integer.parseInt(historyArgs.get(0)); // Use new variable
-                            startIndex = Math.max(0, commands.size() - count);
-                        } catch (NumberFormatException e) {
-                            // Ignore invalid number, just print all
+                            List<String> lines = Files.readAllLines(Path.of(filepath));
+                            for (String line : lines) {
+                                if (!line.trim().isEmpty()) {
+                                    commands.add(line);
+                                }
+                            }
+                        } catch (IOException e) {
+                            System.out.println("history: " + e.getMessage());
                         }
-                    }
+                    } else {
+                        // Handle history <n> or history
+                        int startIndex = 0;
+                        if (historyArgs.size() >= 1) {
+                            try {
+                                int count = Integer.parseInt(historyArgs.get(0));
+                                startIndex = Math.max(0, commands.size() - count);
+                            } catch (NumberFormatException e) {
+                                // Ignore invalid number, just print all
+                            }
+                        }
 
-                    for (int i = startIndex; i < commands.size(); i++) {
-                        System.out.printf("%5d  %s%n", i + 1, commands.get(i));
+                        for (int i = startIndex; i < commands.size(); i++) {
+                            System.out.printf("%5d  %s%n", i + 1, commands.get(i));
+                        }
                     }
                     System.out.print("$ ");
                     continue;
@@ -989,6 +1020,7 @@ public class Main {
                         out,
                         new byte[0],
                         StandardOpenOption.CREATE,
+                        // *** THIS IS THE FIX: Corrected typo ***
                         StandardOpenOption.TRUNCATE_EXISTING);
                 return;
             }
